@@ -108,19 +108,29 @@ def api_staff_required(view_func):
     return _wrapped
 
 
+import ipaddress
+
+
+def _valid_ip(candidate: str) -> str:
+    try:
+        return str(ipaddress.ip_address(candidate.strip()))
+    except ValueError:
+        return ""
+
+
 def get_client_ip(request) -> str:
     """Extract client IP safely honoring TRUSTED_PROXY_COUNT hops from X-Forwarded-For."""
-    trusted_hops = getattr(settings, "TRUSTED_PROXY_COUNT", 0)
-    remote = (request.META.get("REMOTE_ADDR") or "127.0.0.1").strip()
+    trusted_hops = int(getattr(settings, "TRUSTED_PROXY_COUNT", 0))
+    remote = _valid_ip(request.META.get("REMOTE_ADDR") or "") or "127.0.0.1"
     if trusted_hops <= 0:
         return remote
     xff = request.META.get("HTTP_X_FORWARDED_FOR", "")
     if not xff:
         return remote
-    chain = [ip.strip() for ip in xff.split(",") if ip.strip()]
+    chain = [v for part in xff.split(",") if (v := _valid_ip(part))]
     if not chain:
         return remote
-    # Take the IP added just before our trusted proxies (resistant to left-most spoofing)
+    # Take the IP immediately preceding our trusted proxy hops (resistant to left-most spoofing)
     idx = max(0, len(chain) - trusted_hops)
     return chain[idx]
 
