@@ -39,6 +39,10 @@
           {% endfor %}
         </select>
 
+        <button type="button" class="btn btn-outline" id="cloneSessionBtn" title="Clone course, room & settings into a fresh live session">
+          Clone Previous
+        </button>
+
         <button type="button" class="btn btn-gold" id="openNewSessionModal">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 5v14M5 12h14"/></svg>
           New Session
@@ -221,6 +225,10 @@
       <div class="empty-state">
         <h2>No attendance sessions yet</h2>
         <p>Start your first classroom QR session to display a live rotating code and track student check-ins.</p>
+        <button type="button" class="btn btn-outline" id="cloneSessionBtn" title="Clone course, room & settings into a fresh live session">
+          Clone Previous
+        </button>
+
         <button type="button" class="btn btn-gold" id="openNewSessionModal">Start First Session</button>
       </div>
     </div>
@@ -622,6 +630,20 @@
     if (data.ok) {
       applyState(data.state);
       SU.toast(`New classroom PIN: ${data.state.pin_code}`);
+    }
+  });
+
+  document.getElementById("cloneSessionBtn")?.addEventListener("click", async () => {
+    if (!state) return;
+    const res = await fetch(`/api/sessions/${state.session_id}/clone/`, {
+      method: "POST",
+      headers: { "X-CSRFToken": SU.getCookie("csrftoken") },
+    });
+    const data = await res.json();
+    if (data.ok) {
+      window.location.href = `/?session=${encodeURIComponent(data.state.session_id)}`;
+    } else {
+      SU.toast(data.error || "Could not clone session.", "error");
     }
   });
 

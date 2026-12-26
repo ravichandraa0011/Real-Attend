@@ -1,0 +1,306 @@
+{% extends "base.html" %}
+
+{% block title %}Retention Analytics &amp; Heatmap — {{ institution_name }}{% endblock %}
+
+{% block extra_head %}
+<style>
+  .heat-grid { width: 100%; border-collapse: separate; border-spacing: 6px; }
+  .heat-grid th { font-size: 12px; color: #5B6B7F; font-weight: 600; padding: 6px; text-align: center; }
+  .heat-grid th.slot-hdr { text-align: left; width: 145px; }
+  .heat-cell {
+    border-radius: 10px;
+    padding: 14px 8px;
+    text-align: center;
+    font-family: "JetBrains Mono", monospace;
+    font-size: 13px;
+    font-weight: 700;
+    border: 1px solid #E2E8F0;
+    background: #F8FAFC;
+    color: #94A3B8;
+  }
+  .heat-high { background: #ECFDF5; border-color: #A7F3D0; color: #065F46; }
+  .heat-mid { background: #EFF6FF; border-color: #BFDBFE; color: #1E40AF; }
+  .heat-warn { background: #FFFBEB; border-color: #FDE68A; color: #92400E; }
+  .heat-low { background: #FEF2F2; border-color: #FECACA; color: #991B1B; }
+  .risk-bar { display: flex; height: 14px; border-radius: 999px; overflow: hidden; background: #E2E8F0; gap: 2px; margin-top: 12px; }
+  .risk-seg-healthy { background: #0D7A5F; }
+  .risk-seg-watch { background: #2563EB; }
+  .risk-seg-risk { background: #D97706; }
+  .risk-seg-crit { background: #B42318; }
+</style>
+{% endblock %}
+
+{% block content %}
+  <div class="page-header">
+    <div class="page-title-group">
+      <h1>Retention Analytics &amp; Risk Intelligence</h1>
+      <p class="page-subtitle">Multi-tier attendance risk segmentation, temporal absenteeism heatmap, anomaly scores &amp; advising log.</p>
+    </div>
+    <div class="header-actions">
+      <a href="{% url 'alerts_view' %}" class="btn btn-gold">Open Alerts Queue</a>
+      <a href="{% url 'export_shortage_csv' %}" class="btn btn-danger-outline">Export Shortage CSV</a>
+    </div>
+  </div>
+
+  {% if notice %}<div class="alert alert-success">{{ notice }}</div>{% endif %}
+
+  <!-- 4 Risk Tier KPIs -->
+  <section class="kpi-grid">
+    <div class="kpi-card">
+      <div class="kpi-label">Healthy (&ge;85%)</div>
+      <div class="kpi-value success">{{ buckets.healthy }}</div>
+      <div class="kpi-meta">strong attendance</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Watch (75–84.9%)</div>
+      <div class="kpi-value" style="color:#1D4ED8;">{{ buckets.watch }}</div>
+      <div class="kpi-meta">monitor closely</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">At-Risk (65–74.9% / 3-streak)</div>
+      <div class="kpi-value warning">{{ buckets.at_risk }}</div>
+      <div class="kpi-meta">needs early nudge</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Critical (&lt;65% / 4+ streak)</div>
+      <div class="kpi-value danger">{{ buckets.critical }}</div>
+      <div class="kpi-meta">immediate intervention</div>
+    </div>
+  </section>
+
+  <!-- Heatmap + Course Benchmarks -->
+  <div class="workspace-grid" style="grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr); margin-bottom:20px;">
+    <section class="panel">
+      <div class="panel-header">
+        <h2 class="panel-title">Day &times; Time-Slot Absenteeism Heatmap</h2>
+        <span class="student-meta">Green &ge;85% &bull; Blue 75–84% &bull; Amber 65–74% &bull; Red &lt;65%</span>
+      </div>
+      <div class="panel-body">
+        <div class="table-scroll">
+          <table class="heat-grid">
+            <thead>
+              <tr>
+                <th class="slot-hdr">Time Slot</th>
+                {% for d in heatmap_days %}<th>{{ d }}</th>{% endfor %}
+              </tr>
+            </thead>
+            <tbody>
+              {% for row in heatmap_rows %}
+                <tr>
+                  <th class="slot-hdr">{{ row.slot }}</th>
+                  {% for cell in row.cells %}
+                    <td>
+                      <div
+                        class="heat-cell {% if cell.pct != None %}{% if cell.pct >= 85 %}heat-high{% elif cell.pct >= 75 %}heat-mid{% elif cell.pct >= 65 %}heat-warn{% else %}heat-low{% endif %}{% endif %}"
+                        title="{{ cell.day }} {{ row.slot }}: {{ cell.present }}/{{ cell.total }}"
+                      >
+                        {% if cell.pct != None %}{{ cell.pct }}%{% else %}—{% endif %}
+                      </div>
+                    </td>
+                  {% endfor %}
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-header">
+        <h2 class="panel-title">Course &amp; Section Benchmarks</h2>
+      </div>
+      <div class="table-scroll">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Course</th>
+              <th>Cohort</th>
+              <th>Sessions</th>
+              <th>Avg %</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for b in benchmark_rows %}
+              <tr>
+                <td>
+                  <div class="mono" style="font-weight:700; color:#0B2545;">{{ b.code }}</div>
+                  <div class="student-meta">{{ b.name }}</div>
+                </td>
+                <td class="student-meta">{{ b.cohort }}</td>
+                <td class="mono">{{ b.sessions }}</td>
+                <td>
+                  <span class="badge {% if b.pct >= 85 %}badge-present{% elif b.pct >= 75 %}badge-method{% elif b.pct >= 65 %}badge-late{% else %}badge-flagged{% endif %}">
+                    {{ b.pct }}%
+                  </span>
+                </td>
+              </tr>
+            {% empty %}
+              <tr><td colspan="4" style="text-align:center; padding:24px; color:#5B6B7F;">No sessions yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <!-- At-Risk Priority Queue + Anomaly Risk Feed -->
+  <div class="workspace-grid" style="grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.7fr);">
+    <section class="panel">
+      <div class="panel-header">
+        <h2 class="panel-title">At-Risk Students &amp; Early Intervention</h2>
+      </div>
+      <div class="table-scroll">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>USN</th>
+              <th>Student</th>
+              <th>Rate</th>
+              <th>Streak</th>
+              <th>Recovery</th>
+              <th style="text-align:right;">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for item in at_risk_students %}
+              <tr>
+                <td class="mono" style="font-weight:700; color:#0B2545;">{{ item.student.s_roll }}</td>
+                <td>
+                  <div class="student-name-cell">{{ item.student.full_name }}</div>
+                  <div class="student-meta">{{ item.student.s_branch.code }} Sec {{ item.student.s_section.section }}</div>
+                </td>
+                <td class="mono" style="font-weight:700;">{{ item.percentage }}% <span class="student-meta">({{ item.attended }}/{{ item.total_classes }})</span></td>
+                <td>
+                  {% if item.streak >= 3 %}
+                    <span class="badge badge-flagged">{{ item.streak }} missed</span>
+                  {% else %}
+                    <span class="student-meta">{{ item.streak }}</span>
+                  {% endif %}
+                </td>
+                <td><span class="badge badge-late">+{{ item.classes_needed }} classes</span></td>
+                <td style="text-align:right; white-space:nowrap;">
+                  <button type="button" class="btn btn-outline btn-sm" data-log-roll="{{ item.student.s_roll }}">Log Note</button>
+                  <a href="{% url 'student_notice' item.student.s_roll %}" target="_blank" rel="noopener" class="btn btn-danger-outline btn-sm">Notice</a>
+                </td>
+              </tr>
+            {% empty %}
+              <tr><td colspan="6" style="text-align:center; padding:32px; color:#0D7A5F; font-weight:600;">Zero at-risk students right now!</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-header">
+        <h2 class="panel-title">Proxy Anomaly Scores (0–100)</h2>
+      </div>
+      <div class="table-scroll">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Student</th>
+              <th>Risk</th>
+              <th>Reason</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for a in anomalies %}
+              <tr>
+                <td>
+                  <div class="mono" style="font-weight:700; color:#0B2545;">{{ a.record.student_id }}</div>
+                  <div class="student-meta">{{ a.record.session.course.code }}</div>
+                </td>
+                <td>
+                  <span class="badge {% if a.score >= 70 %}badge-flagged{% else %}badge-late{% endif %} mono">{{ a.score }}/100</span>
+                </td>
+                <td class="student-meta" style="font-size:12px;">{{ a.record.flag_reason }}</td>
+              </tr>
+            {% empty %}
+              <tr><td colspan="3" style="text-align:center; padding:24px; color:#5B6B7F;">No proxy anomalies logged.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <!-- Recent Intervention Notes -->
+  <section class="panel" style="margin-top:20px;">
+    <div class="panel-header">
+      <h2 class="panel-title">Recent Advising &amp; Intervention Notes</h2>
+    </div>
+    <div class="table-scroll">
+      <table class="data-table">
+        <thead><tr><th>Date</th><th>Student</th><th>Channel</th><th>Note</th><th>By</th></tr></thead>
+        <tbody>
+          {% for n in interventions %}
+            <tr>
+              <td class="mono student-meta">{{ n.created_at|date:"d M, H:i" }}</td>
+              <td class="mono" style="font-weight:700;">{{ n.student_id }}</td>
+              <td><span class="badge badge-method">{{ n.get_channel_display }}</span></td>
+              <td>{{ n.note }}</td>
+              <td class="student-meta">{{ n.author.username|default:"system" }}</td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="5" style="text-align:center; padding:24px; color:#5B6B7F;">No intervention notes logged yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- Log Intervention Modal -->
+  <div class="modal-backdrop" id="noteModal" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>Log Intervention (<span class="mono" id="noteRollLbl"></span>)</h2>
+        <button type="button" class="btn btn-outline btn-icon" id="closeNoteModal">&times;</button>
+      </div>
+      <form method="POST">
+        {% csrf_token %}
+        <input type="hidden" name="s_roll" id="noteRollInput" />
+        <div class="modal-body">
+          <div class="form-grid">
+            <div class="field">
+              <label for="nChannel">Channel</label>
+              <select id="nChannel" name="channel">
+                {% for v, lbl in channels %}<option value="{{ v }}">{{ lbl }}</option>{% endfor %}
+              </select>
+            </div>
+            <div class="field">
+              <label for="nFollow">Follow-up Date (optional)</label>
+              <input type="date" id="nFollow" name="follow_up_date" />
+            </div>
+          </div>
+          <div class="field">
+            <label for="nText">Advising Note</label>
+            <textarea id="nText" name="note" rows="3" placeholder="e.g., Called guardian; student agreed to attend extra labs." required></textarea>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" id="cancelNoteModal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Note</button>
+        </div>
+      </form>
+    </div>
+  </div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  const m = document.getElementById("noteModal");
+  document.querySelectorAll("[data-log-roll]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.getElementById("noteRollLbl").textContent = btn.dataset.logRoll;
+      document.getElementById("noteRollInput").value = btn.dataset.logRoll;
+      m.classList.add("open");
+    });
+  });
+  ["closeNoteModal", "cancelNoteModal"].forEach((id) => {
+    document.getElementById(id)?.addEventListener("click", () => m.classList.remove("open"));
+  });
+  m?.addEventListener("click", (e) => { if (e.target === m) m.classList.remove("open"); });
+</script>
+{% endblock %}

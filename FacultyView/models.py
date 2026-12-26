@@ -407,3 +407,28 @@ class AuditLog(models.Model):
 
     def __str__(self) -> str:
         return f"[{self.created_at:%Y-%m-%d %H:%M}] {self.actor}: {self.action} ({self.target})"
+
+
+class InterventionNote(models.Model):
+    CHANNEL_CHOICES = [
+        ("meeting", "In-Person Advising"),
+        ("call", "Parent / Guardian Call"),
+        ("email", "Email Warning"),
+        ("sms", "SMS / WhatsApp Notice"),
+    ]
+
+    student = models.ForeignKey(Student, on_delete=models.CASCADE, related_name="interventions")
+    author = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="interventions_authored"
+    )
+    channel = models.CharField(max_length=20, choices=CHANNEL_CHOICES, default="meeting")
+    note = models.CharField(max_length=400)
+    follow_up_date = models.DateField(null=True, blank=True)
+    resolved = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self) -> str:
+        return f"{self.student.s_roll} — {self.get_channel_display()} ({self.created_at:%d %b})"

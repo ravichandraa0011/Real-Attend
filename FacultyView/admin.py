@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import AttendanceRecord, AttendanceSession, AuditLog, Branch, Course, LeaveRequest, Section, Student, Year
+from .models import AttendanceRecord, AttendanceSession, AuditLog, Branch, Course, InterventionNote, LeaveRequest, Section, Student, Year
 
 admin.site.site_header = "Sharnbasva University — Attendance Admin"
 admin.site.site_title = "SU Attendance Administration"
@@ -74,3 +74,10 @@ class AuditLogAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return False
+
+
+@admin.register(InterventionNote)
+class InterventionNoteAdmin(admin.ModelAdmin):
+    list_display = ("student", "channel", "author", "follow_up_date", "resolved", "created_at")
+    list_filter = ("channel", "resolved")
+    search_fields = ("student__s_roll", "note")

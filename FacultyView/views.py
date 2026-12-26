@@ -24,6 +24,7 @@ from .models import (
     AuditLog,
     Branch,
     Course,
+    InterventionNote,
     LeaveRequest,
     Section,
     Student,
@@ -34,13 +35,16 @@ from .utils import (
     api_staff_required,
     attendance_recovery_plan,
     build_checkin_url,
+    calculate_absence_streak,
     clear_login_failures,
+    compute_anomaly_score,
     csv_safe,
     generate_qr_png_bytes,
     get_client_ip,
     is_login_locked,
     log_audit,
     record_login_failure,
+    risk_tier,
     serialize_session_state,
     staff_required,
     sync_static_qr_file,
@@ -1012,6 +1016,8 @@ def api_command_search(request):
 
     actions = [
         {"type": "action", "title": "Live Attendance Console", "subtitle": "Go to /", "url": reverse("faculty_view")},
+        {"type": "action", "title": "Retention Analytics & Heatmap", "subtitle": "Risk tiers, streaks & interventions", "url": reverse("analytics_view")},
+        {"type": "action", "title": "Automated Alerts Queue", "subtitle": "Warning digests & parent messages", "url": reverse("alerts_view")},
         {"type": "action", "title": "History & Analytics", "subtitle": "Trends & past sessions", "url": reverse("history_view")},
         {"type": "action", "title": "Student Roster & Courses", "subtitle": "Manage 180 students & CSV import", "url": reverse("roster_view")},
         {"type": "action", "title": "Leave / OD Approvals", "subtitle": "Review student excusal requests", "url": reverse("leaves_view")},
@@ -1176,6 +1182,257 @@ def api_bulk_action(request, session_id):
 
     log_audit(request, f"bulk.{action}", session.course.code, f"before={before} after={session.present_count} reason={reason}")
     return JsonResponse({"ok": True, "state": serialize_session_state(request, session)})
+
+
+@api_staff_required
+@require_POST
+def api_clone_session(request, session_id):
+    """Clone a previous session's course, room, rotation, and GPS geofence in 1 click."""
+    src = _get_active_or_latest_session(session_id)
+    if not user_owns_session(request.user, src):
+        return JsonResponse({"error": "Forbidden."}, status=403)
+    AttendanceSession.objects.filter(course=src.course, is_active=True, is_deleted=False).update(
+        is_active=False, ended_at=timezone.now()
+    )
+    rot = src.rotate_interval_sec
+    if not settings.DEBUG and rot == 0:
+        rot = 20
+    cloned = AttendanceSession.objects.create(
+        course=src.course,
+        room=src.room,
+        expires_at=timezone.now() + timedelta(minutes=50),
+        created_by=request.user.username,
+        rotate_interval_sec=rot,
+        require_pin=src.require_pin,
+        pin_code=generate_pin(len(src.pin_code) if len(src.pin_code) in (4, 6) else 4),
+        block_duplicate_device=src.block_duplicate_device,
+        enable_geofence=src.enable_geofence,
+        latitude=src.latitude,
+        longitude=src.longitude,
+        geofence_radius_m=src.geofence_radius_m,
+        enforce_geofence=src.enforce_geofence,
+        notes=src.notes,
+    )
+    log_audit(request, "session.clone", f"{cloned.course.code} ({cloned.room})", f"from={str(src.id)[:8]}")
+    return JsonResponse({"ok": True, "state": serialize_session_state(request, cloned)})
+
+
+def _compute_analytics_snapshot(user):
+    """Shared retention analytics, heatmap, cohort benchmarks, and absence streaks."""
+    sessions_qs = AttendanceSession.objects.select_related(
+        "course", "course__branch", "course__year", "course__section"
+    ).filter(is_deleted=False).order_by("-started_at")
+    if not user.is_superuser:
+        sessions_qs = sessions_qs.filter(course__faculty=user)
+    sessions = list(sessions_qs)
+
+    cohort_session_ids = defaultdict(list)
+    for s in sessions:
+        key = (s.course.branch_id, s.course.year_id, s.course.section_id)
+        cohort_session_ids[key].append(s.id)
+
+    students_qs = Student.objects.select_related("s_branch", "s_year", "s_section").filter(is_active=True)
+    if not user.is_superuser:
+        owned_cohorts = set(cohort_session_ids.keys())
+        students = [
+            st for st in students_qs if (st.s_branch_id, st.s_year_id, st.s_section_id) in owned_cohorts
+        ]
+    else:
+        students = list(students_qs)
+
+    # Confirmed records only (pending flagged excluded)
+    attended_map = defaultdict(set)
+    session_present_counts = defaultdict(int)
+    flagged_records = []
+    for r in AttendanceRecord.objects.filter(session__in=sessions).select_related("student", "session", "session__course"):
+        if r.status != AttendanceRecord.STATUS_PENDING:
+            attended_map[r.student_id].add(r.session_id)
+            session_present_counts[r.session_id] += 1
+        if r.is_flagged:
+            flagged_records.append(r)
+
+    threshold = settings.ATTENDANCE_MIN_THRESHOLD
+    buckets = {"healthy": 0, "watch": 0, "at_risk": 0, "critical": 0}
+    student_insights = []
+    for st in students:
+        key = (st.s_branch_id, st.s_year_id, st.s_section_id)
+        sids = cohort_session_ids.get(key, [])
+        total_cls = len(sids)
+        attended_set = attended_map.get(st.s_roll, set())
+        attended_cnt = sum(1 for sid in sids if sid in attended_set)
+        plan = attendance_recovery_plan(attended_cnt, total_cls, threshold)
+        streak = calculate_absence_streak(sids, attended_set)
+        tier = risk_tier(plan["percentage"], total_cls, streak)
+        buckets[tier] += 1
+        student_insights.append({
+            "student": st,
+            "attended": attended_cnt,
+            "total_classes": total_cls,
+            "percentage": plan["percentage"],
+            "classes_needed": plan["classes_needed"],
+            "safe_to_miss": plan["safe_to_miss"],
+            "streak": streak,
+            "tier": tier,
+        })
+
+    # Sort highest-risk students first
+    tier_order = {"critical": 0, "at_risk": 1, "watch": 2, "healthy": 3}
+    student_insights.sort(key=lambda x: (tier_order[x["tier"]], x["percentage"], -x["streak"]))
+
+    # Day-of-week x Time-slot heatmap
+    days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+    slots = [("Morning (<11)", 0, 11), ("Midday (11-14)", 11, 14), ("Afternoon (14+)", 14, 24)]
+    heat_totals = {(d, lbl): [0, 0] for d in range(6) for lbl, _, _ in slots}
+    cohort_sizes = defaultdict(int)
+    for st in students:
+        cohort_sizes[(st.s_branch_id, st.s_year_id, st.s_section_id)] += 1
+
+    for s in sessions:
+        local_dt = timezone.localtime(s.started_at)
+        wd = local_dt.weekday()
+        if wd > 5:
+            continue
+        hr = local_dt.hour
+        slot_lbl = next(lbl for lbl, lo, hi in slots if lo <= hr < hi)
+        size = cohort_sizes.get((s.course.branch_id, s.course.year_id, s.course.section_id), 0)
+        heat_totals[(wd, slot_lbl)][0] += session_present_counts[s.id]
+        heat_totals[(wd, slot_lbl)][1] += size
+
+    heatmap_rows = []
+    for lbl, _, _ in slots:
+        cells = []
+        for wd in range(6):
+            pres, tot = heat_totals[(wd, lbl)]
+            pct = round((pres / tot) * 100, 1) if tot > 0 else None
+            cells.append({"day": days[wd], "pct": pct, "present": pres, "total": tot})
+        heatmap_rows.append({"slot": lbl, "cells": cells})
+
+    # Section / Course benchmarks
+    benchmarks = defaultdict(lambda: {"code": "", "name": "", "cohort": "", "sessions": 0, "present": 0, "eligible": 0})
+    for s in sessions:
+        b = benchmarks[s.course.code]
+        b["code"] = s.course.code
+        b["name"] = s.course.name
+        b["cohort"] = f"{s.course.branch.code} {s.course.year.year}{s.course.section.section}"
+        b["sessions"] += 1
+        b["present"] += session_present_counts[s.id]
+        b["eligible"] += cohort_sizes.get((s.course.branch_id, s.course.year_id, s.course.section_id), 0)
+
+    benchmark_rows = []
+    for b in benchmarks.values():
+        b["pct"] = round((b["present"] / b["eligible"]) * 100, 1) if b["eligible"] else 0.0
+        benchmark_rows.append(b)
+    benchmark_rows.sort(key=lambda x: x["pct"])
+
+    # Highest-risk anomaly feed
+    anomalies = sorted(
+        [
+            {"record": r, "score": compute_anomaly_score(r)}
+            for r in flagged_records
+        ],
+        key=lambda x: (-x["score"], -x["record"].marked_at.timestamp()),
+    )[:12]
+
+    return {
+        "buckets": buckets,
+        "student_insights": student_insights,
+        "heatmap_days": days,
+        "heatmap_rows": heatmap_rows,
+        "benchmark_rows": benchmark_rows,
+        "anomalies": anomalies,
+        "total_students": len(students),
+        "total_sessions": len(sessions),
+    }
+
+
+@staff_required
+def analytics_view(request):
+    notice = ""
+    if request.method == "POST":
+        roll = request.POST.get("s_roll", "").strip().upper()
+        channel = request.POST.get("channel", "meeting")
+        note = request.POST.get("note", "").strip()[:400]
+        follow_up = request.POST.get("follow_up_date") or None
+        student = Student.objects.filter(s_roll=roll).first()
+        if student and note:
+            InterventionNote.objects.create(
+                student=student,
+                author=request.user,
+                channel=channel,
+                note=note,
+                follow_up_date=follow_up,
+            )
+            log_audit(request, "intervention.add", roll, f"{channel}: {note[:80]}")
+            notice = f"Intervention logged for {roll}."
+
+    snap = _compute_analytics_snapshot(request.user)
+    interventions = list(InterventionNote.objects.select_related("student", "author")[:20])
+    return render(
+        request,
+        "FacultyView/analytics.html",
+        {
+            "active_nav": "analytics",
+            **snap,
+            "at_risk_students": [x for x in snap["student_insights"] if x["tier"] in ("critical", "at_risk")][:40],
+            "interventions": interventions,
+            "channels": InterventionNote.CHANNEL_CHOICES,
+            "notice": notice,
+        },
+    )
+
+
+@staff_required
+def alerts_view(request):
+    from django.core.mail import send_mail
+
+    notice = ""
+    if request.method == "POST" and request.POST.get("action") == "send_email":
+        roll = request.POST.get("s_roll", "").strip().upper()
+        body = request.POST.get("message_body", "").strip()
+        student = Student.objects.filter(s_roll=roll).first()
+        if student and student.email and body:
+            send_mail(
+                subject=f"[{settings.INSTITUTION_NAME}] Attendance Warning — {student.s_roll}",
+                message=body,
+                from_email=settings.DEFAULT_FROM_EMAIL,
+                recipient_list=[student.email],
+                fail_silently=True,
+            )
+            InterventionNote.objects.create(
+                student=student, author=request.user, channel="email", note="Automated attendance warning dispatched"
+            )
+            log_audit(request, "alert.email", student.s_roll, "Dispatched warning email")
+            notice = f"Alert dispatched for {student.s_roll} ({student.email})."
+        else:
+            notice = "Could not dispatch email: student email or message body is missing."
+
+    snap = _compute_analytics_snapshot(request.user)
+    alerts = []
+    for item in snap["student_insights"]:
+        if item["tier"] in ("critical", "at_risk"):
+            st = item["student"]
+            msg = (
+                f"Dear {st.full_name} ({st.s_roll}), your attendance at {settings.INSTITUTION_NAME} is "
+                f"{item['percentage']}% ({item['attended']}/{item['total_classes']}). "
+                f"You must attend the next {item['classes_needed']} consecutive class(es) to regain 75% eligibility."
+            )
+            if item["streak"] >= 3:
+                msg += f" Note: {item['streak']} consecutive classes missed."
+            alerts.append({**item, "message": msg})
+
+    return render(
+        request,
+        "FacultyView/alerts.html",
+        {
+            "active_nav": "alerts",
+            "alerts": alerts,
+            "critical_count": sum(1 for a in alerts if a["tier"] == "critical"),
+            "warning_count": sum(1 for a in alerts if a["tier"] == "at_risk"),
+            "streak_count": sum(1 for a in alerts if a["streak"] >= 3),
+            "smtp_configured": bool(settings.EMAIL_HOST),
+            "notice": notice,
+        },
+    )
 
 
 @api_staff_required

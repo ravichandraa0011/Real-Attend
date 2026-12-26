@@ -44,6 +44,7 @@ class HardenedAttendancePlatformTests(TestCase):
             s_roll="SG23CSE001",
             s_fname="Aarav",
             s_lname="Deshmukh",
+            email="sg23cse001@sharnbasvauniversity.edu.in",
             s_branch=self.cse,
             s_year=self.year,
             s_section=self.section,
@@ -539,3 +540,73 @@ class HardenedAttendancePlatformTests(TestCase):
             self.assertEqual(get_client_ip(req), "203.0.113.5")
         with override_settings(TRUSTED_PROXY_COUNT=2):
             self.assertEqual(get_client_ip(req), "1.2.3.4")
+
+    # ------------------------------------------------------------------
+    # Retention Analytics, Streaks, Anomaly Score, Alerts & Clone Tests
+    # ------------------------------------------------------------------
+
+    def test_absence_streak_and_anomaly_scoring(self):
+        from FacultyView.utils import calculate_absence_streak, compute_anomaly_score, risk_tier
+
+        self.assertEqual(calculate_absence_streak(["s4", "s3", "s2", "s1"], {"s1"}), 3)
+        self.assertEqual(calculate_absence_streak(["s4", "s3"], {"s4", "s3"}), 0)
+        self.assertEqual(risk_tier(60.0, 10, 0), "critical")
+        self.assertEqual(risk_tier(80.0, 10, 4), "critical")
+        self.assertEqual(risk_tier(70.0, 10, 0), "at_risk")
+        self.assertEqual(risk_tier(82.0, 10, 0), "watch")
+        self.assertEqual(risk_tier(92.0, 10, 0), "healthy")
+
+        flagged = AttendanceRecord(
+            session=self.session, student=self.s1, is_flagged=True,
+            flag_reason="Shared device/browser also marked SG23CSE002; Outside classroom radius (250m > 100m)",
+        )
+        self.assertEqual(compute_anomaly_score(flagged), 100)
+
+    def test_analytics_heatmap_and_intervention_note(self):
+        from FacultyView.models import InterventionNote
+
+        self.client.force_login(self.faculty)
+        r = self.client.get(reverse("analytics_view"))
+        self.assertEqual(r.status_code, 200)
+        self.assertContains(r, "Absenteeism Heatmap")
+        self.assertContains(r, "Course &amp; Section Benchmarks")
+
+        r_post = self.client.post(reverse("analytics_view"), {
+            "s_roll": self.s1.s_roll,
+            "channel": "call",
+            "note": "Called parent regarding low attendance.",
+        })
+        self.assertEqual(r_post.status_code, 200)
+        self.assertTrue(InterventionNote.objects.filter(student=self.s1, channel="call").exists())
+
+    def test_alerts_queue_and_email_dry_run(self):
+        from FacultyView.models import AuditLog, InterventionNote
+
+        self.client.force_login(self.faculty)
+        r = self.client.get(reverse("alerts_view"))
+        self.assertEqual(r.status_code, 200)
+        self.assertContains(r, self.s1.s_roll)
+
+        r_send = self.client.post(reverse("alerts_view"), {
+            "action": "send_email",
+            "s_roll": self.s1.s_roll,
+            "message_body": "Please attend upcoming classes.",
+        })
+        self.assertEqual(r_send.status_code, 200)
+        self.assertTrue(InterventionNote.objects.filter(student=self.s1, channel="email").exists())
+        self.assertTrue(AuditLog.objects.filter(action="alert.email", target=self.s1.s_roll).exists())
+
+    def test_clone_session_api_and_ownership(self):
+        self.client.force_login(self.faculty)
+        r = self.client.post(reverse("api_clone_session", args=[self.session.id]))
+        self.assertEqual(r.status_code, 200)
+        data = r.json()
+        self.assertTrue(data["ok"])
+        self.assertNotEqual(data["state"]["session_id"], str(self.session.id))
+        self.assertEqual(data["state"]["course_code"], self.course.code)
+
+        # Non-owner lecturer gets 403
+        User = get_user_model()
+        other = User.objects.create_user(username="other_lec", password="pw", is_staff=True, is_superuser=False)
+        self.client.force_login(other)
+        self.assertEqual(self.client.post(reverse("api_clone_session", args=[self.session.id])).status_code, 403)

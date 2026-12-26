@@ -297,6 +297,48 @@ def sync_static_qr_file(url: str) -> None:
     target.write_bytes(generate_qr_png_bytes(url))
 
 
+def calculate_absence_streak(session_ids_ordered: list, attended_session_ids: set) -> int:
+    """Count consecutive most-recent missed sessions for a student."""
+    streak = 0
+    for sid in session_ids_ordered:
+        if sid in attended_session_ids:
+            break
+        streak += 1
+    return streak
+
+
+def compute_anomaly_score(record) -> int:
+    """Weighted 0–100 proxy risk score from real verification signals."""
+    if not record or not record.is_flagged:
+        return 0
+    reason = (record.flag_reason or "").lower()
+    score = 20
+    if "shared device" in reason:
+        score += 50
+    if "outside classroom radius" in reason:
+        score += 45
+    if "low gps accuracy" in reason:
+        score += 20
+    if "same ip" in reason:
+        score += 20
+    if "not provided" in reason:
+        score += 15
+    return min(100, score)
+
+
+def risk_tier(percentage: float, total_classes: int, streak: int = 0) -> str:
+    """Multi-tiered retention risk classification."""
+    if total_classes == 0:
+        return "healthy"
+    if percentage < 65 or streak >= 4:
+        return "critical"
+    if percentage < 75 or streak >= 3:
+        return "at_risk"
+    if percentage < 85:
+        return "watch"
+    return "healthy"
+
+
 def user_owns_session(user, session: AttendanceSession) -> bool:
     """Superusers may access all sessions; staff lecturers only their owned courses."""
     if user.is_superuser:
@@ -348,6 +390,7 @@ def serialize_session_state(request, session: AttendanceSession) -> dict:
                 "flag_reason": rec.flag_reason if rec else "",
                 "ip_address": rec.ip_address if rec else "",
                 "distance_m": rec.distance_m if rec else None,
+                "anomaly_score": compute_anomaly_score(rec),
             }
         )
 

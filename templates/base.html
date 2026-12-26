@@ -38,10 +38,12 @@
 
         <nav class="nav-links" aria-label="Primary navigation">
           <a href="{% url 'faculty_view' %}" class="nav-link {% if active_nav == 'dashboard' %}active{% endif %}">Live Console</a>
-          <a href="{% url 'history_view' %}" class="nav-link {% if active_nav == 'history' %}active{% endif %}">History &amp; Analytics</a>
-          <a href="{% url 'roster_view' %}" class="nav-link {% if active_nav == 'roster' %}active{% endif %}">Roster &amp; Courses</a>
+          <a href="{% url 'history_view' %}" class="nav-link {% if active_nav == 'history' %}active{% endif %}">History</a>
+          <a href="{% url 'analytics_view' %}" class="nav-link {% if active_nav == 'analytics' %}active{% endif %}">Analytics</a>
+          <a href="{% url 'alerts_view' %}" class="nav-link {% if active_nav == 'alerts' %}active{% endif %}">Alerts</a>
+          <a href="{% url 'roster_view' %}" class="nav-link {% if active_nav == 'roster' %}active{% endif %}">Roster</a>
           <a href="{% url 'leaves_view' %}" class="nav-link {% if active_nav == 'leaves' %}active{% endif %}">Leave / OD</a>
-          <a href="{% url 'audit_log_view' %}" class="nav-link {% if active_nav == 'audit' %}active{% endif %}">Audit Log</a>
+          <a href="{% url 'audit_log_view' %}" class="nav-link {% if active_nav == 'audit' %}active{% endif %}">Audit</a>
           <button type="button" class="nav-link" id="openCmdPaletteBtn" style="background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.18); cursor:pointer; font-size:12px;">
             Search &#8984;K
           </button>
