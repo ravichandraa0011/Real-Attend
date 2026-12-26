@@ -1,0 +1,284 @@
+{% extends "base.html" %}
+
+{% block title %}Roster &amp; Courses — {{ institution_name }}{% endblock %}
+
+{% block content %}
+  <div class="page-header">
+    <div class="page-title-group">
+      <h1>Student Roster &amp; Courses</h1>
+      <p class="page-subtitle">Manage enrolled students, courses, and monitor attendance shortage alerts (&lt;{{ attendance_min_threshold }}%).</p>
+    </div>
+    <div class="header-actions">
+      <button type="button" class="btn btn-outline" id="openCourseModal">+ Add Course</button>
+      <button type="button" class="btn btn-gold" id="openStudentModal">+ Add Student</button>
+    </div>
+  </div>
+
+  {% if error %}
+    <div class="alert alert-error">{{ error }}</div>
+  {% endif %}
+  {% if notice %}
+    <div class="alert alert-success">{{ notice }}</div>
+  {% endif %}
+
+  <section class="kpi-grid" style="grid-template-columns: repeat(3, minmax(0, 1fr));">
+    <div class="kpi-card">
+      <div class="kpi-label">Active Students</div>
+      <div class="kpi-value">{{ total_count }}</div>
+      <div class="kpi-meta">matching current filter</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Registered Courses</div>
+      <div class="kpi-value">{{ courses|length }}</div>
+      <div class="kpi-meta">across university departments</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Shortage Warnings</div>
+      <div class="kpi-value {% if low_count > 0 %}danger{% endif %}">{{ low_count }}</div>
+      <div class="kpi-meta">students below {{ attendance_min_threshold }}%</div>
+    </div>
+  </section>
+
+  <!-- Students Panel -->
+  <section class="panel" style="margin-bottom:22px;">
+    <div class="toolbar">
+      <form method="GET" style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+        <select name="branch" class="session-switcher" onchange="this.form.submit()">
+          <option value="">All Branches</option>
+          {% for b in branches %}
+            <option value="{{ b.code }}" {% if branch_filter == b.code %}selected{% endif %}>{{ b.code }} — {{ b.name }}</option>
+          {% endfor %}
+        </select>
+        <select name="year" class="session-switcher" onchange="this.form.submit()">
+          <option value="">All Years</option>
+          {% for y in years %}
+            <option value="{{ y.year }}" {% if year_filter == y.year|stringformat:"s" %}selected{% endif %}>{{ y }}</option>
+          {% endfor %}
+        </select>
+        {% if branch_filter or year_filter %}
+          <a href="{% url 'roster_view' %}" class="btn btn-outline btn-sm">Reset</a>
+        {% endif %}
+      </form>
+      <div class="search-input">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+        <input type="search" id="studentSearch" placeholder="Filter by USN or name..." />
+      </div>
+    </div>
+
+    <div class="table-scroll">
+      <table class="data-table" id="studentsTable">
+        <thead>
+          <tr>
+            <th>USN</th>
+            <th>Student</th>
+            <th>Cohort</th>
+            <th>Email</th>
+            <th>Overall Attendance</th>
+            <th style="text-align:right;">Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in student_rows %}
+            <tr data-search="{{ row.student.s_roll|lower }} {{ row.student.full_name|lower }}">
+              <td class="mono" style="font-weight:600; color:#0B2545;">{{ row.student.s_roll }}</td>
+              <td class="student-name-cell">{{ row.student.full_name }}</td>
+              <td>{{ row.student.s_branch.code }} &bull; Year {{ row.student.s_year.year }}{{ row.student.s_section.section }}</td>
+              <td class="student-meta">{{ row.student.email|default:"—" }}</td>
+              <td>
+                {% if row.total_classes > 0 %}
+                  <div style="display:flex; align-items:center; gap:8px;">
+                    <span class="tabular" style="font-weight:700;">{{ row.percentage }}%</span>
+                    <span class="student-meta">({{ row.attended }}/{{ row.total_classes }})</span>
+                    {% if row.is_shortage %}
+                      <span class="badge badge-flagged">Shortage</span>
+                    {% else %}
+                      <span class="badge badge-present">Good</span>
+                    {% endif %}
+                  </div>
+                {% else %}
+                  <span class="student-meta">No sessions yet</span>
+                {% endif %}
+              </td>
+              <td style="text-align:right;">
+                <form method="POST" style="display:inline;" onsubmit="return confirm('Remove {{ row.student.s_roll }}?');">
+                  {% csrf_token %}
+                  <input type="hidden" name="action" value="delete_student" />
+                  <input type="hidden" name="s_roll" value="{{ row.student.s_roll }}" />
+                  <button type="submit" class="btn btn-danger-outline btn-sm">Remove</button>
+                </form>
+              </td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="6" style="text-align:center; padding:32px; color:#5B6B7F;">No students found.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- Courses Panel -->
+  <section class="panel">
+    <div class="panel-header">
+      <h2 class="panel-title">Courses &amp; Assigned Faculty</h2>
+    </div>
+    <div class="table-scroll">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Code</th>
+            <th>Course Title</th>
+            <th>Faculty</th>
+            <th>Cohort</th>
+            <th>Credits</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for c in courses %}
+            <tr>
+              <td class="mono" style="font-weight:700; color:#0B2545;">{{ c.code }}</td>
+              <td class="student-name-cell">{{ c.name }}</td>
+              <td>{{ c.faculty_name }}</td>
+              <td>{{ c.branch.code }} &bull; Year {{ c.year.year }}{{ c.section.section }}</td>
+              <td class="tabular">{{ c.credits }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- Add Student Modal -->
+  <div class="modal-backdrop" id="studentModal" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>Add Student</h2>
+        <button type="button" class="btn btn-outline btn-icon" data-close="studentModal">&times;</button>
+      </div>
+      <form method="POST">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="add_student" />
+        <div class="modal-body">
+          <div class="field">
+            <label for="stRoll">USN / Roll Number</label>
+            <input type="text" id="stRoll" name="s_roll" placeholder="e.g., 3SU22CS019" required />
+          </div>
+          <div class="form-grid">
+            <div class="field">
+              <label for="stFname">First Name</label>
+              <input type="text" id="stFname" name="s_fname" required />
+            </div>
+            <div class="field">
+              <label for="stLname">Last Name</label>
+              <input type="text" id="stLname" name="s_lname" />
+            </div>
+          </div>
+          <div class="field">
+            <label for="stEmail">University Email (optional)</label>
+            <input type="email" id="stEmail" name="email" placeholder="auto-generated if blank" />
+          </div>
+          <div class="form-grid">
+            <div class="field">
+              <label for="stBranch">Department</label>
+              <select id="stBranch" name="branch_id" required>
+                {% for b in branches %}<option value="{{ b.id }}">{{ b.code }}</option>{% endfor %}
+              </select>
+            </div>
+            <div class="field">
+              <label for="stYear">Year</label>
+              <select id="stYear" name="year_id" required>
+                {% for y in years %}<option value="{{ y.id }}" {% if y.year == 3 %}selected{% endif %}>{{ y }}</option>{% endfor %}
+              </select>
+            </div>
+          </div>
+          <div class="field">
+            <label for="stSection">Section</label>
+            <select id="stSection" name="section_id" required>
+              {% for s in sections %}<option value="{{ s.id }}">Section {{ s.section }}</option>{% endfor %}
+            </select>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close="studentModal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Student</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Add Course Modal -->
+  <div class="modal-backdrop" id="courseModal" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>Add Course</h2>
+        <button type="button" class="btn btn-outline btn-icon" data-close="courseModal">&times;</button>
+      </div>
+      <form method="POST">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="add_course" />
+        <div class="modal-body">
+          <div class="form-grid">
+            <div class="field">
+              <label for="cCode">Course Code</label>
+              <input type="text" id="cCode" name="code" placeholder="e.g., 22CS54" required />
+            </div>
+            <div class="field">
+              <label for="cCredits">Credits</label>
+              <input type="number" id="cCredits" name="credits" value="3" min="1" max="6" />
+            </div>
+          </div>
+          <div class="field">
+            <label for="cName">Course Name</label>
+            <input type="text" id="cName" name="name" placeholder="e.g., Computer Networks" required />
+          </div>
+          <div class="field">
+            <label for="cFaculty">Faculty Name</label>
+            <input type="text" id="cFaculty" name="faculty_name" placeholder="e.g., Dr. Kavitha N." required />
+          </div>
+          <div class="form-grid">
+            <div class="field">
+              <label for="cBranch">Department</label>
+              <select id="cBranch" name="branch_id" required>
+                {% for b in branches %}<option value="{{ b.id }}">{{ b.code }}</option>{% endfor %}
+              </select>
+            </div>
+            <div class="field">
+              <label for="cYear">Year</label>
+              <select id="cYear" name="year_id" required>
+                {% for y in years %}<option value="{{ y.id }}" {% if y.year == 3 %}selected{% endif %}>{{ y }}</option>{% endfor %}
+              </select>
+            </div>
+          </div>
+          <div class="field">
+            <label for="cSection">Section</label>
+            <select id="cSection" name="section_id" required>
+              {% for s in sections %}<option value="{{ s.id }}">Section {{ s.section }}</option>{% endfor %}
+            </select>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close="courseModal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Create Course</button>
+        </div>
+      </form>
+    </div>
+  </div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  document.getElementById("openStudentModal")?.addEventListener("click", () => document.getElementById("studentModal").classList.add("open"));
+  document.getElementById("openCourseModal")?.addEventListener("click", () => document.getElementById("courseModal").classList.add("open"));
+  document.querySelectorAll("[data-close]").forEach((btn) => {
+    btn.addEventListener("click", () => document.getElementById(btn.dataset.close).classList.remove("open"));
+  });
+  document.querySelectorAll(".modal-backdrop").forEach((m) => {
+    m.addEventListener("click", (e) => { if (e.target === m) m.classList.remove("open"); });
+  });
+  document.getElementById("studentSearch")?.addEventListener("input", (e) => {
+    const q = e.target.value.trim().toLowerCase();
+    document.querySelectorAll("#studentsTable tbody tr[data-search]").forEach((tr) => {
+      tr.style.display = tr.dataset.search.includes(q) ? "" : "none";
+    });
+  });
+</script>
+{% endblock %}

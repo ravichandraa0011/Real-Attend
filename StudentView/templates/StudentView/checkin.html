@@ -1,0 +1,292 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+    <title>Mark Attendance — {{ session.course.code }} | {{ institution_name }}</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --su-navy: #0B2545;
+        --su-royal: #134074;
+        --su-gold: #C8962E;
+        --su-canvas: #F3F6FA;
+        --su-border: #DCE3EC;
+        --su-success: #0D7A5F;
+        --su-danger: #B42318;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        font-family: "Plus Jakarta Sans", sans-serif;
+        background: var(--su-canvas);
+        color: #0F172A;
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+      }
+      .m-header {
+        background: var(--su-navy);
+        color: #FFFFFF;
+        padding: 18px 20px;
+        border-bottom: 3px solid var(--su-gold);
+      }
+      .m-header-inner {
+        max-width: 520px;
+        margin: 0 auto;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      .m-header strong { display: block; font-size: 16px; }
+      .m-header span { font-size: 12px; color: rgba(255,255,255,0.75); }
+      .m-wrap {
+        width: 100%;
+        max-width: 520px;
+        margin: 0 auto;
+        padding: 20px 16px 36px;
+        flex: 1;
+      }
+      .course-card {
+        background: #FFFFFF;
+        border: 1px solid var(--su-border);
+        border-radius: 16px;
+        padding: 16px 18px;
+        margin-bottom: 16px;
+      }
+      .course-card h1 {
+        margin: 0;
+        font-size: 18px;
+        color: var(--su-navy);
+        letter-spacing: -0.02em;
+      }
+      .course-card p {
+        margin: 4px 0 0;
+        font-size: 13px;
+        color: #5B6B7F;
+      }
+      .alert-err {
+        background: #FEF3F2;
+        color: var(--su-danger);
+        border: 1px solid #FECACA;
+        padding: 12px 14px;
+        border-radius: 10px;
+        font-size: 13.5px;
+        font-weight: 500;
+        margin-bottom: 14px;
+      }
+      .card {
+        background: #FFFFFF;
+        border: 1px solid var(--su-border);
+        border-radius: 16px;
+        padding: 18px;
+        box-shadow: 0 6px 20px -6px rgba(11, 37, 69, 0.08);
+      }
+      .step-label {
+        font-size: 13px;
+        font-weight: 700;
+        color: var(--su-navy);
+        margin-bottom: 8px;
+        display: block;
+      }
+      .search-box {
+        width: 100%;
+        padding: 11px 14px;
+        border-radius: 10px;
+        border: 1.5px solid #CBD5E1;
+        font-size: 14.5px;
+        font-family: inherit;
+        margin-bottom: 10px;
+      }
+      .search-box:focus { outline: none; border-color: var(--su-royal); }
+      .student-scroll {
+        max-height: 290px;
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        margin-bottom: 18px;
+        padding-right: 2px;
+      }
+      .st-option {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 12px 14px;
+        border-radius: 11px;
+        border: 1.5px solid var(--su-border);
+        background: #FAFBFD;
+        cursor: pointer;
+        transition: border-color 140ms ease, background 140ms ease;
+      }
+      .st-option.selected {
+        border-color: var(--su-royal);
+        background: #EFF6FF;
+      }
+      .st-option.already {
+        opacity: 0.7;
+      }
+      .st-option input {
+        width: 18px;
+        height: 18px;
+        accent-color: var(--su-royal);
+        flex-shrink: 0;
+      }
+      .st-name { font-size: 14px; font-weight: 600; color: #0F172A; }
+      .st-roll {
+        font-family: "JetBrains Mono", monospace;
+        font-size: 12px;
+        color: #5B6B7F;
+      }
+      .done-tag {
+        font-size: 11px;
+        font-weight: 700;
+        color: var(--su-success);
+        background: #ECFDF5;
+        padding: 3px 8px;
+        border-radius: 999px;
+      }
+      .pin-input {
+        width: 100%;
+        padding: 12px 14px;
+        border-radius: 11px;
+        border: 1.5px solid #CBD5E1;
+        font-family: "JetBrains Mono", monospace;
+        font-size: 24px;
+        font-weight: 800;
+        letter-spacing: 0.45em;
+        text-align: center;
+        margin-bottom: 18px;
+      }
+      .pin-input:focus { outline: none; border-color: var(--su-gold); }
+      .submit-btn {
+        width: 100%;
+        padding: 14px;
+        border: none;
+        border-radius: 12px;
+        background: var(--su-royal);
+        color: #FFFFFF;
+        font-size: 15.5px;
+        font-weight: 700;
+        cursor: pointer;
+        font-family: inherit;
+        transition: transform 120ms ease, background 150ms ease;
+      }
+      .submit-btn:active { transform: scale(0.98); }
+      .submit-btn:hover { background: #1B4F8F; }
+      .m-foot {
+        text-align: center;
+        padding: 14px;
+        font-size: 12px;
+        color: #64748B;
+      }
+    </style>
+  </head>
+  <body>
+    <header class="m-header">
+      <div class="m-header-inner">
+        <svg width="36" height="36" viewBox="0 0 48 48" fill="none" aria-hidden="true">
+          <path d="M24 3L6 10.5V22.5C6 33.4 13.7 42.9 24 45.5C34.3 42.9 42 33.4 42 22.5V10.5L24 3Z" fill="#134074" stroke="#DFA839" stroke-width="2.2"/>
+          <rect x="17" y="17" width="6" height="6" rx="1" fill="#DFA839"/>
+          <rect x="25" y="17" width="6" height="6" rx="1" fill="#FFFFFF"/>
+          <rect x="17" y="25" width="6" height="6" rx="1" fill="#FFFFFF"/>
+          <rect x="25" y="25" width="6" height="6" rx="1" fill="#DFA839"/>
+        </svg>
+        <div>
+          <strong>{{ institution_name }}</strong>
+          <span>Student Attendance Check-In</span>
+        </div>
+      </div>
+    </header>
+
+    <main class="m-wrap">
+      <div class="course-card">
+        <h1>{{ session.course.code }} — {{ session.course.name }}</h1>
+        <p>{{ session.course.faculty_name }} &bull; Room {{ session.room }}</p>
+      </div>
+
+      {% if error %}
+        <div class="alert-err">{{ error }}</div>
+      {% endif %}
+
+      <form method="POST" class="card" id="checkinForm">
+        {% csrf_token %}
+        <input type="hidden" name="device_id" id="deviceIdField" />
+
+        <label class="step-label" for="studentSearch">1. Select your name and USN</label>
+        <input type="search" id="studentSearch" class="search-box" placeholder="Search USN (e.g. 3SU22CS001) or name..." autocomplete="off" />
+
+        <div class="student-scroll" id="studentList">
+          {% for st in students %}
+            <label class="st-option {% if st.s_roll in marked_rolls %}already{% endif %}" data-search="{{ st.s_roll|lower }} {{ st.full_name|lower }}">
+              <div style="display:flex; align-items:center; gap:12px;">
+                <input type="radio" name="student_roll" value="{{ st.s_roll }}" required />
+                <div>
+                  <div class="st-name">{{ st.full_name }}</div>
+                  <div class="st-roll">{{ st.s_roll }}</div>
+                </div>
+              </div>
+              {% if st.s_roll in marked_rolls %}
+                <span class="done-tag">Marked</span>
+              {% endif %}
+            </label>
+          {% endfor %}
+        </div>
+
+        {% if session.require_pin %}
+          <label class="step-label" for="pinField">2. Enter 4-digit classroom PIN</label>
+          <input
+            type="text"
+            id="pinField"
+            name="pin_code"
+            class="pin-input"
+            inputmode="numeric"
+            maxlength="4"
+            pattern="[0-9]{4}"
+            placeholder="••••"
+            autocomplete="one-time-code"
+            required
+          />
+        {% endif %}
+
+        <button type="submit" class="submit-btn">Confirm My Attendance</button>
+      </form>
+    </main>
+
+    <footer class="m-foot">&copy; 2026 {{ institution_name }}, {{ institution_location }}</footer>
+
+    <script>
+      // Persistent client device identifier for anti-proxy verification
+      const KEY = "su_device_uid";
+      let uid = localStorage.getItem(KEY);
+      if (!uid) {
+        uid = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2));
+        localStorage.setItem(KEY, uid);
+      }
+      document.getElementById("deviceIdField").value = uid;
+
+      // Highlight selected row
+      document.querySelectorAll(".st-option input[type='radio']").forEach((radio) => {
+        radio.addEventListener("change", () => {
+          document.querySelectorAll(".st-option").forEach((el) => el.classList.remove("selected"));
+          radio.closest(".st-option").classList.add("selected");
+        });
+      });
+
+      // Instant search
+      document.getElementById("studentSearch").addEventListener("input", (e) => {
+        const q = e.target.value.trim().toLowerCase();
+        document.querySelectorAll(".st-option").forEach((el) => {
+          el.style.display = el.dataset.search.includes(q) ? "flex" : "none";
+        });
+      });
+    </script>
+  </body>
+</html>

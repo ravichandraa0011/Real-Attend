@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{{ title }} — {{ institution_name }}</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        font-family: "Plus Jakarta Sans", sans-serif;
+        background: #F3F6FA;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 20px;
+      }
+      .box {
+        max-width: 440px;
+        width: 100%;
+        background: #FFFFFF;
+        border: 1px solid #DCE3EC;
+        border-radius: 20px;
+        padding: 36px 28px;
+        text-align: center;
+        box-shadow: 0 18px 40px -16px rgba(11, 37, 69, 0.14);
+      }
+      .icon {
+        width: 58px;
+        height: 58px;
+        border-radius: 50%;
+        margin: 0 auto 16px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: #FEF3C7;
+        color: #B45309;
+      }
+      .icon.error { background: #FEF3F2; color: #B42318; }
+      .icon.success { background: #ECFDF5; color: #0D7A5F; }
+      h1 { margin: 0 0 10px; font-size: 22px; color: #0B2545; }
+      p { margin: 0; font-size: 14.5px; color: #5B6B7F; line-height: 1.55; }
+      .foot { margin-top: 24px; padding-top: 16px; border-top: 1px solid #E2E8F0; font-size: 12px; color: #64748B; }
+    </style>
+  </head>
+  <body>
+    <div class="box">
+      <div class="icon {% if status_type == 'error' %}error{% elif status_type == 'success' %}success{% endif %}">
+        {% if status_type == 'success' %}
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8"><path d="M20 6L9 17l-5-5"/></svg>
+        {% else %}
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg>
+        {% endif %}
+      </div>
+      <h1>{{ title }}</h1>
+      <p>{{ message }}</p>
+      <div class="foot">{{ institution_name }}, {{ institution_location }}</div>
+    </div>
+  </body>
+</html>

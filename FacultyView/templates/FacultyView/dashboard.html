@@ -1,0 +1,567 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Live Attendance Console — {{ institution_name }}{% endblock %}
+
+{% block topbar_status %}
+  {% if state %}
+    <span class="live-pill {% if not state.is_active %}ended{% endif %}" id="topbarStatusPill">
+      <span class="live-dot"></span>
+      <span id="topbarStatusText">{% if state.is_active %}Live Session{% else %}Session Closed{% endif %}</span>
+    </span>
+  {% endif %}
+{% endblock %}
+
+{% block content %}
+  {% if state %}
+    <div class="page-header">
+      <div class="page-title-group">
+        <h1>{{ state.course_code }} — {{ state.course_name }}</h1>
+        <div class="page-subtitle">
+          <span>{{ state.faculty_name }}</span>
+          <span>&bull;</span>
+          <span>Room {{ state.room }}</span>
+          <span>&bull;</span>
+          <span class="tabular">Started {{ state.started_at }}</span>
+          {% if state.notes %}
+            <span>&bull;</span>
+            <span>{{ state.notes }}</span>
+          {% endif %}
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <select class="session-switcher" id="sessionSwitcher" aria-label="Switch session">
+          {% for s in recent_sessions %}
+            <option value="{{ s.id }}" {% if s.id == session.id %}selected{% endif %}>
+              {{ s.course.code }} — {{ s.room }} ({{ s.started_at|date:"d M, H:i" }}){% if s.is_active %} [LIVE]{% endif %}
+            </option>
+          {% endfor %}
+        </select>
+
+        <button type="button" class="btn btn-gold" id="openNewSessionModal">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 5v14M5 12h14"/></svg>
+          New Session
+        </button>
+
+        <a href="{% url 'projector_view' session.id %}" class="btn btn-primary">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+          Projector Mode
+        </a>
+
+        <a href="{% url 'api_export_csv' session.id %}" class="btn btn-outline">Export CSV</a>
+        <a href="{% url 'session_report' session.id %}" class="btn btn-outline" target="_blank" rel="noopener">Print Report</a>
+      </div>
+    </div>
+
+    <section class="kpi-grid" aria-label="Live attendance metrics">
+      <div class="kpi-card">
+        <div class="kpi-label">Present</div>
+        <div class="kpi-value success" id="kpiPresent">{{ state.present_count }}</div>
+        <div class="kpi-meta" id="kpiPresentMeta">of {{ state.total_eligible }} enrolled students</div>
+      </div>
+
+      <div class="kpi-card">
+        <div class="kpi-label">Absent</div>
+        <div class="kpi-value" id="kpiAbsent">{{ state.absent_count }}</div>
+        <div class="kpi-meta">awaiting check-in</div>
+      </div>
+
+      <div class="kpi-card">
+        <div class="kpi-label">Attendance Rate</div>
+        <div class="kpi-value tabular" id="kpiPct">{{ state.percentage }}%</div>
+        <div class="progress-track">
+          <div
+            class="progress-fill {% if state.percentage < 60 %}danger{% elif state.percentage < 75 %}warning{% endif %}"
+            id="kpiProgress"
+            style="width: {{ state.percentage }}%"
+          ></div>
+        </div>
+      </div>
+
+      <div class="kpi-card">
+        <div class="kpi-label">Proxy Alerts</div>
+        <div class="kpi-value {% if state.flagged_count > 0 %}danger{% endif %}" id="kpiFlagged">{{ state.flagged_count }}</div>
+        <div class="kpi-meta">shared device detections</div>
+      </div>
+    </section>
+
+    <div class="workspace-grid">
+      <!-- Dynamic QR Station -->
+      <aside class="panel qr-panel">
+        <div class="panel-header">
+          <h2 class="panel-title">Classroom QR Pass</h2>
+          <button type="button" class="btn btn-sm {% if state.is_active %}btn-danger-outline{% else %}btn-success-soft{% endif %}" id="sessionLifecycleBtn">
+            {% if state.is_active %}End Session{% else %}Reopen{% endif %}
+          </button>
+        </div>
+
+        <div class="panel-body qr-stage">
+          <div class="qr-frame">
+            <img
+              id="qrImage"
+              src="{% url 'api_session_qr' session.id %}?t={{ state.qr_token }}"
+              alt="Dynamic attendance QR code for {{ state.course_code }}"
+              width="224"
+              height="224"
+            />
+          </div>
+
+          <div class="qr-timer-row">
+            <span class="timer-ring-wrap">
+              <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="12" cy="12" r="9" stroke="#CBD5E1" stroke-width="2.5" fill="none"/>
+                <circle
+                  id="timerArc"
+                  cx="12" cy="12" r="9"
+                  stroke="#C8962E"
+                  stroke-width="2.5"
+                  fill="none"
+                  stroke-dasharray="56.55"
+                  stroke-dashoffset="0"
+                  stroke-linecap="round"
+                  transform="rotate(-90 12 12)"
+                />
+              </svg>
+              <span id="timerLabel" class="mono">
+                {% if not state.is_active %}Closed{% elif state.rotate_interval_sec == 0 %}Static QR{% else %}Refreshes in {{ state.seconds_remaining }}s{% endif %}
+              </span>
+            </span>
+            <button type="button" class="btn btn-outline btn-sm" id="rotateQrBtn" {% if not state.is_active %}disabled{% endif %}>
+              Rotate now
+            </button>
+          </div>
+
+          {% if state.require_pin %}
+            <div class="pin-box">
+              <div class="pin-label">
+                Classroom PIN
+                <span class="pin-sub">Students enter this code to verify presence</span>
+              </div>
+              <div class="pin-digits" id="pinDigits">{{ state.pin_code }}</div>
+            </div>
+          {% endif %}
+
+          <div class="url-copy-box">
+            <span class="url-copy-text" id="checkinUrlText">{{ state.checkin_url }}</span>
+            <button type="button" class="btn btn-outline btn-sm" id="copyUrlBtn">Copy</button>
+          </div>
+
+          <div class="qr-actions">
+            <a href="{% url 'projector_view' session.id %}" class="btn btn-primary btn-sm">Launch Projector</a>
+            <a href="{{ state.checkin_url }}" target="_blank" rel="noopener" class="btn btn-outline btn-sm" id="openStudentPreview">
+              Test Student View
+            </a>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Live Attendance Roster -->
+      <section class="panel">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title">Live Class Roster</h2>
+          </div>
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-outline btn-sm" data-bulk="mark_all_present">Mark All Present</button>
+            <button type="button" class="btn btn-outline btn-sm" data-bulk="clear_flags" id="clearFlagsBtn">Clear Flags</button>
+            <button type="button" class="btn btn-danger-outline btn-sm" data-bulk="clear_all">Reset</button>
+          </div>
+        </div>
+
+        <div class="toolbar">
+          <div class="search-input">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+            <input type="search" id="rosterSearch" placeholder="Search by USN or student name..." autocomplete="off" />
+          </div>
+
+          <div class="filter-pills" role="tablist" aria-label="Filter roster">
+            <button type="button" class="filter-pill active" data-filter="all">All</button>
+            <button type="button" class="filter-pill" data-filter="present">Present</button>
+            <button type="button" class="filter-pill" data-filter="absent">Absent</button>
+            <button type="button" class="filter-pill" data-filter="flagged">Flagged</button>
+          </div>
+        </div>
+
+        <div class="table-scroll">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>USN</th>
+                <th>Student</th>
+                <th>Status</th>
+                <th>Time</th>
+                <th>Method</th>
+                <th style="text-align:right;">Action</th>
+              </tr>
+            </thead>
+            <tbody id="rosterBody"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  {% else %}
+    <div class="panel">
+      <div class="empty-state">
+        <h2>No attendance sessions yet</h2>
+        <p>Start your first classroom QR session to display a live rotating code and track student check-ins.</p>
+        <button type="button" class="btn btn-gold" id="openNewSessionModal">Start First Session</button>
+      </div>
+    </div>
+  {% endif %}
+
+  <!-- New Session Modal -->
+  <div class="modal-backdrop" id="newSessionModal" role="dialog" aria-modal="true" aria-labelledby="newSessionTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="newSessionTitle">Start New Attendance Session</h2>
+        <button type="button" class="btn btn-outline btn-icon" id="closeNewSessionModal" aria-label="Close modal">&times;</button>
+      </div>
+      <form id="newSessionForm">
+        <div class="modal-body">
+          <div class="field">
+            <label for="courseSelect">Course &amp; Section</label>
+            <select id="courseSelect" name="course_id" required>
+              {% for c in courses %}
+                <option value="{{ c.id }}">{{ c.code }} — {{ c.name }} ({{ c.branch.code }} {{ c.year.year }}{{ c.section.section }})</option>
+              {% endfor %}
+            </select>
+          </div>
+
+          <div class="form-grid">
+            <div class="field">
+              <label for="roomInput">Room / Hall</label>
+              <input type="text" id="roomInput" name="room" value="LH-204" required />
+            </div>
+            <div class="field">
+              <label for="rotateSelect">QR Rotation</label>
+              <select id="rotateSelect" name="rotate_interval_sec">
+                <option value="15">Every 15 seconds</option>
+                <option value="20" selected>Every 20 seconds</option>
+                <option value="30">Every 30 seconds</option>
+                <option value="60">Every 60 seconds</option>
+                <option value="0">Static (no rotation)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="notesInput">Lecture Topic (optional)</label>
+            <input type="text" id="notesInput" name="notes" placeholder="e.g., Unit 4 — Transactions & Concurrency" />
+          </div>
+
+          <label class="checkbox-row">
+            <input type="checkbox" name="require_pin" checked />
+            Require 4-digit classroom PIN on student check-in
+          </label>
+
+          <label class="checkbox-row">
+            <input type="checkbox" name="block_duplicate_device" />
+            Block second student check-in from the same device (instead of flagging)
+          </label>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" id="cancelNewSessionModal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Launch Session</button>
+        </div>
+      </form>
+    </div>
+  </div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  const INITIAL_STATE = {{ state_json|safe }};
+  let state = INITIAL_STATE;
+  let activeFilter = "all";
+  let searchQuery = "";
+  let lastQrToken = state ? state.qr_token : null;
+  let localCountdown = state ? state.seconds_remaining : 0;
+
+  const CIRCUMFERENCE = 56.55;
+
+  function escapeHtml(str) {
+    return String(str ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function renderTimer() {
+    if (!state) return;
+    const label = document.getElementById("timerLabel");
+    const arc = document.getElementById("timerArc");
+    if (!label || !arc) return;
+
+    if (!state.is_active) {
+      label.textContent = "Session closed";
+      arc.style.strokeDashoffset = CIRCUMFERENCE;
+      return;
+    }
+    if (state.rotate_interval_sec === 0) {
+      label.textContent = "Static QR";
+      arc.style.strokeDashoffset = 0;
+      return;
+    }
+    label.textContent = `Refreshes in ${Math.max(0, localCountdown)}s`;
+    const ratio = Math.max(0, Math.min(1, localCountdown / state.rotate_interval_sec));
+    arc.style.strokeDashoffset = CIRCUMFERENCE * (1 - ratio);
+  }
+
+  function renderRoster() {
+    const tbody = document.getElementById("rosterBody");
+    if (!tbody || !state) return;
+
+    const q = searchQuery.trim().toLowerCase();
+    const filtered = state.roster.filter((row) => {
+      if (activeFilter === "present" && !row.present) return false;
+      if (activeFilter === "absent" && row.present) return false;
+      if (activeFilter === "flagged" && !row.is_flagged) return false;
+      if (q && !row.roll.toLowerCase().includes(q) && !row.name.toLowerCase().includes(q)) return false;
+      return true;
+    });
+
+    if (!filtered.length) {
+      tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; padding:32px; color:#5B6B7F;">No students match the current filter.</td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = filtered.map((row) => {
+      let statusBadge = `<span class="badge badge-absent">Absent</span>`;
+      if (row.present) {
+        statusBadge = row.status === "late"
+          ? `<span class="badge badge-late">Late</span>`
+          : `<span class="badge badge-present">Present</span>`;
+      }
+      if (row.is_flagged) {
+        statusBadge += ` <span class="badge badge-flagged" title="${escapeHtml(row.flag_reason)}">Proxy Alert</span>`;
+      }
+
+      const methodBadge = row.method
+        ? `<span class="badge badge-method">${row.method === "qr" ? "QR" : "Manual"}</span>`
+        : `<span class="student-meta">—</span>`;
+
+      return `
+        <tr class="${row.is_flagged ? "row-flagged" : ""}">
+          <td class="mono" style="font-weight:600; color:#0B2545;">${escapeHtml(row.roll)}</td>
+          <td>
+            <div class="student-name-cell">${escapeHtml(row.name)}</div>
+            <div class="student-meta">${escapeHtml(row.branch)} &bull; Year ${row.year}${escapeHtml(row.section)}${row.flag_reason ? " &bull; " + escapeHtml(row.flag_reason) : ""}</div>
+          </td>
+          <td>${statusBadge}</td>
+          <td class="mono student-meta">${row.marked_at ? escapeHtml(row.marked_at) : "—"}</td>
+          <td>${methodBadge}</td>
+          <td style="text-align:right;">
+            <button type="button" class="toggle-btn ${row.present ? "is-present" : ""}" data-toggle-roll="${escapeHtml(row.roll)}">
+              ${row.present ? "Marked" : "Mark Present"}
+            </button>
+          </td>
+        </tr>
+      `;
+    }).join("");
+
+    tbody.querySelectorAll("[data-toggle-roll]").forEach((btn) => {
+      btn.addEventListener("click", () => toggleStudent(btn.dataset.toggleRoll));
+    });
+  }
+
+  function applyState(nextState) {
+    state = nextState;
+    localCountdown = state.seconds_remaining;
+
+    document.getElementById("kpiPresent").textContent = state.present_count;
+    document.getElementById("kpiPresentMeta").textContent = `of ${state.total_eligible} enrolled students`;
+    document.getElementById("kpiAbsent").textContent = state.absent_count;
+    document.getElementById("kpiPct").textContent = `${state.percentage}%`;
+
+    const progress = document.getElementById("kpiProgress");
+    progress.style.width = `${state.percentage}%`;
+    progress.className = "progress-fill" + (state.percentage < 60 ? " danger" : state.percentage < 75 ? " warning" : "");
+
+    const flaggedEl = document.getElementById("kpiFlagged");
+    flaggedEl.textContent = state.flagged_count;
+    flaggedEl.className = "kpi-value" + (state.flagged_count > 0 ? " danger" : "");
+
+    const topPill = document.getElementById("topbarStatusPill");
+    const topText = document.getElementById("topbarStatusText");
+    if (topPill && topText) {
+      topPill.classList.toggle("ended", !state.is_active);
+      topText.textContent = state.is_active ? "Live Session" : "Session Closed";
+    }
+
+    const lifeBtn = document.getElementById("sessionLifecycleBtn");
+    if (lifeBtn) {
+      lifeBtn.textContent = state.is_active ? "End Session" : "Reopen";
+      lifeBtn.className = "btn btn-sm " + (state.is_active ? "btn-danger-outline" : "btn-success-soft");
+    }
+
+    const rotBtn = document.getElementById("rotateQrBtn");
+    if (rotBtn) rotBtn.disabled = !state.is_active;
+
+    const urlEl = document.getElementById("checkinUrlText");
+    const previewEl = document.getElementById("openStudentPreview");
+    if (urlEl) urlEl.textContent = state.checkin_url;
+    if (previewEl) previewEl.href = state.checkin_url;
+
+    const clearFlagsBtn = document.getElementById("clearFlagsBtn");
+    if (clearFlagsBtn) clearFlagsBtn.style.display = state.flagged_count > 0 ? "inline-flex" : "none";
+
+    if (state.qr_token !== lastQrToken) {
+      lastQrToken = state.qr_token;
+      const qrImg = document.getElementById("qrImage");
+      if (qrImg) {
+        qrImg.classList.add("refreshing");
+        qrImg.src = `/api/sessions/${state.session_id}/qr/?t=${encodeURIComponent(state.qr_token)}`;
+        qrImg.onload = () => qrImg.classList.remove("refreshing");
+      }
+    }
+
+    renderTimer();
+    renderRoster();
+  }
+
+  async function pollState() {
+    if (!state) return;
+    try {
+      const res = await fetch(`/api/sessions/${state.session_id}/state/`, { cache: "no-store" });
+      if (!res.ok) return;
+      const next = await res.json();
+      applyState(next);
+    } catch (_) {}
+  }
+
+  async function toggleStudent(roll) {
+    try {
+      const res = await fetch(`/api/sessions/${state.session_id}/toggle/`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-CSRFToken": SU.getCookie("csrftoken") },
+        body: JSON.stringify({ roll }),
+      });
+      const data = await res.json();
+      if (data.ok) {
+        applyState(data.state);
+        SU.toast(data.action === "marked" ? `Marked ${roll} present` : `Removed ${roll}`);
+      }
+    } catch (_) {
+      SU.toast("Could not update student status.", "error");
+    }
+  }
+
+  // Controls
+  document.getElementById("rosterSearch")?.addEventListener("input", (e) => {
+    searchQuery = e.target.value;
+    renderRoster();
+  });
+
+  document.querySelectorAll(".filter-pill").forEach((pill) => {
+    pill.addEventListener("click", () => {
+      document.querySelectorAll(".filter-pill").forEach((p) => p.classList.remove("active"));
+      pill.classList.add("active");
+      activeFilter = pill.dataset.filter;
+      renderRoster();
+    });
+  });
+
+  document.querySelectorAll("[data-bulk]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const action = btn.dataset.bulk;
+      if (action === "clear_all" && !confirm("Reset all attendance marks for this session?")) return;
+      const res = await fetch(`/api/sessions/${state.session_id}/bulk/`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-CSRFToken": SU.getCookie("csrftoken") },
+        body: JSON.stringify({ action }),
+      });
+      const data = await res.json();
+      if (data.ok) {
+        applyState(data.state);
+        SU.toast("Roster updated.");
+      }
+    });
+  });
+
+  document.getElementById("rotateQrBtn")?.addEventListener("click", async () => {
+    const res = await fetch(`/api/sessions/${state.session_id}/rotate/`, {
+      method: "POST",
+      headers: { "X-CSRFToken": SU.getCookie("csrftoken") },
+    });
+    const data = await res.json();
+    if (data.ok) {
+      applyState(data.state);
+      SU.toast("QR token rotated.");
+    }
+  });
+
+  document.getElementById("sessionLifecycleBtn")?.addEventListener("click", async () => {
+    const endpoint = state.is_active ? "end" : "reopen";
+    if (state.is_active && !confirm("End this attendance session? Students will no longer be able to scan in.")) return;
+    const res = await fetch(`/api/sessions/${state.session_id}/${endpoint}/`, {
+      method: "POST",
+      headers: { "X-CSRFToken": SU.getCookie("csrftoken") },
+    });
+    const data = await res.json();
+    if (data.ok) {
+      applyState(data.state);
+      SU.toast(state.is_active ? "Session reopened." : "Session closed.");
+    }
+  });
+
+  document.getElementById("copyUrlBtn")?.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(state.checkin_url);
+      SU.toast("Check-in link copied.");
+    } catch (_) {
+      SU.toast("Copy failed — select the link manually.", "error");
+    }
+  });
+
+  document.getElementById("sessionSwitcher")?.addEventListener("change", (e) => {
+    window.location.href = `/?session=${encodeURIComponent(e.target.value)}`;
+  });
+
+  // New Session Modal
+  const modal = document.getElementById("newSessionModal");
+  const openModal = () => modal.classList.add("open");
+  const closeModal = () => modal.classList.remove("open");
+  document.getElementById("openNewSessionModal")?.addEventListener("click", openModal);
+  document.getElementById("closeNewSessionModal")?.addEventListener("click", closeModal);
+  document.getElementById("cancelNewSessionModal")?.addEventListener("click", closeModal);
+  modal?.addEventListener("click", (e) => { if (e.target === modal) closeModal(); });
+
+  document.getElementById("newSessionForm")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const form = e.target;
+    const payload = {
+      course_id: form.course_id.value,
+      room: form.room.value,
+      rotate_interval_sec: Number(form.rotate_interval_sec.value),
+      notes: form.notes.value,
+      require_pin: form.require_pin.checked,
+      block_duplicate_device: form.block_duplicate_device.checked,
+    };
+    const res = await fetch("/api/sessions/start/", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-CSRFToken": SU.getCookie("csrftoken") },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    if (data.ok) {
+      window.location.href = `/?session=${encodeURIComponent(data.state.session_id)}`;
+    } else {
+      SU.toast(data.error || "Could not start session.", "error");
+    }
+  });
+
+  if (state) {
+    applyState(state);
+    setInterval(() => {
+      if (state.is_active && state.rotate_interval_sec > 0 && localCountdown > 0) {
+        localCountdown -= 1;
+        renderTimer();
+      }
+    }, 1000);
+    setInterval(pollState, 2500);
+  }
+</script>
+{% endblock %}

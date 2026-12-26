@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Attendance Verified — {{ institution_name }}</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        font-family: "Plus Jakarta Sans", sans-serif;
+        background: #F3F6FA;
+        color: #0F172A;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 20px;
+      }
+      .receipt {
+        width: 100%;
+        max-width: 440px;
+        background: #FFFFFF;
+        border: 1px solid #DCE3EC;
+        border-radius: 22px;
+        overflow: hidden;
+        box-shadow: 0 20px 44px -16px rgba(11, 37, 69, 0.16);
+      }
+      .receipt-top {
+        background: #0B2545;
+        color: #FFFFFF;
+        padding: 28px 24px 24px;
+        text-align: center;
+        border-bottom: 3px solid #C8962E;
+      }
+      .check-circle {
+        width: 62px;
+        height: 62px;
+        margin: 0 auto 14px;
+        border-radius: 50%;
+        background: rgba(52, 211, 153, 0.18);
+        border: 2px solid #34D399;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .receipt-top h1 { margin: 0; font-size: 22px; font-weight: 800; }
+      .receipt-top p { margin: 6px 0 0; font-size: 13px; color: rgba(255,255,255,0.75); }
+      .receipt-body {
+        padding: 22px 24px;
+      }
+      .row {
+        display: flex;
+        justify-content: space-between;
+        padding: 10px 0;
+        border-bottom: 1px dashed #E2E8F0;
+        font-size: 13.5px;
+      }
+      .row:last-child { border-bottom: none; }
+      .row span { color: #5B6B7F; }
+      .row strong { color: #0B2545; text-align: right; }
+      .mono { font-family: "JetBrains Mono", monospace; }
+      .receipt-note {
+        margin-top: 14px;
+        background: #ECFDF5;
+        color: #0D7A5F;
+        padding: 10px 12px;
+        border-radius: 10px;
+        font-size: 12.5px;
+        font-weight: 600;
+        text-align: center;
+      }
+      .receipt-foot {
+        text-align: center;
+        margin-top: 16px;
+        font-size: 12px;
+        color: #64748B;
+      }
+    </style>
+  </head>
+  <body>
+    <article class="receipt">
+      <div class="receipt-top">
+        <div class="check-circle">
+          <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#34D399" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>
+        </div>
+        <h1>Attendance Verified</h1>
+        <p>{{ institution_name }}, {{ institution_location }}</p>
+      </div>
+
+      <div class="receipt-body">
+        <div class="row"><span>Student</span><strong>{{ student.full_name }}</strong></div>
+        <div class="row"><span>USN</span><strong class="mono">{{ student.s_roll }}</strong></div>
+        <div class="row"><span>Course</span><strong>{{ session.course.code }} — {{ session.course.name }}</strong></div>
+        <div class="row"><span>Room</span><strong>{{ session.room }}</strong></div>
+        <div class="row"><span>Status</span><strong>{{ record.status|title }}</strong></div>
+        <div class="row"><span>Timestamp</span><strong class="mono">{{ record.marked_at|date:"d M Y, H:i:s" }}</strong></div>
+        <div class="row"><span>Receipt ID</span><strong class="mono">SU-{{ record.id|stringformat:"06d" }}</strong></div>
+
+        <div class="receipt-note">Saved to the official session register. You may safely close this tab.</div>
+      </div>
+    </article>
+    <p class="receipt-foot">&copy; 2026 {{ institution_name }}</p>
+  </body>
+</html>

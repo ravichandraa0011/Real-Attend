@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+
+{% block title %}Official Report — {{ state.course_code }} | {{ institution_name }}{% endblock %}
+
+{% block content %}
+  <div class="no-print" style="display:flex; justify-content:space-between; align-items:center; margin-bottom:18px;">
+    <a href="{% url 'faculty_view' %}?session={{ session.id }}" class="btn btn-outline">&larr; Back to Session</a>
+    <div style="display:flex; gap:8px;">
+      <a href="{% url 'api_export_csv' session.id %}" class="btn btn-outline">Download CSV</a>
+      <button type="button" class="btn btn-primary" onclick="window.print()">Print Register</button>
+    </div>
+  </div>
+
+  <article class="panel" style="padding:36px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:3px solid #0B2545; padding-bottom:18px; margin-bottom:22px;">
+      <div>
+        <h1 style="margin:0; color:#0B2545; font-size:26px; letter-spacing:-0.02em;">{{ institution_name }}</h1>
+        <p style="margin:4px 0 0; color:#5B6B7F; font-size:14px;">{{ institution_location }} &bull; Official Attendance Register</p>
+      </div>
+      <div style="text-align:right; font-size:12.5px; color:#5B6B7F;">
+        <div>Generated: {{ generated_at }}</div>
+        <div class="mono">Ref: {{ session.id|slice:":8"|upper }}</div>
+      </div>
+    </div>
+
+    <div style="display:grid; grid-template-columns: repeat(4, 1fr); gap:14px; background:#F8FAFC; border:1px solid #E2E8F0; border-radius:10px; padding:16px; margin-bottom:22px; font-size:13.5px;">
+      <div><div style="color:#5B6B7F; font-size:11.5px;">Course</div><strong>{{ state.course_code }} — {{ state.course_name }}</strong></div>
+      <div><div style="color:#5B6B7F; font-size:11.5px;">Faculty</div><strong>{{ state.faculty_name }}</strong></div>
+      <div><div style="color:#5B6B7F; font-size:11.5px;">Room &amp; Date</div><strong>{{ state.room }} &bull; {{ state.started_at }}</strong></div>
+      <div><div style="color:#5B6B7F; font-size:11.5px;">Summary</div><strong>{{ state.present_count }}/{{ state.total_eligible }} ({{ state.percentage }}%)</strong></div>
+    </div>
+
+    <table class="data-table" style="border:1px solid #E2E8F0;">
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>USN</th>
+          <th>Student Name</th>
+          <th>Cohort</th>
+          <th>Status</th>
+          <th>Time</th>
+          <th>Method</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in state.roster %}
+          <tr>
+            <td class="mono">{{ forloop.counter }}</td>
+            <td class="mono" style="font-weight:600;">{{ row.roll }}</td>
+            <td>{{ row.name }}</td>
+            <td>{{ row.branch }} {{ row.year }}{{ row.section }}</td>
+            <td><strong>{{ row.status|title }}</strong>{% if row.is_flagged %} (Flagged){% endif %}</td>
+            <td class="mono">{{ row.marked_at|default:"—" }}</td>
+            <td>{{ row.method|default:"—"|upper }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    <div style="display:flex; justify-content:space-between; margin-top:48px; padding-top:16px; font-size:13px; color:#334155;">
+      <div style="border-top:1px solid #94A3B8; padding-top:8px; width:220px;">Faculty Signature</div>
+      <div style="border-top:1px solid #94A3B8; padding-top:8px; width:220px;">Head of Department (HoD)</div>
+    </div>
+  </article>
+{% endblock %}

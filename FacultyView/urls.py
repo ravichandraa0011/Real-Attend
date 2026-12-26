@@ -1,0 +1,23 @@
+from django.urls import path
+
+from . import views
+
+urlpatterns = [
+    path("", views.faculty_dashboard, name="faculty_view"),
+    path("projector/<uuid:session_id>/", views.projector_view, name="projector_view"),
+    path("history/", views.history_view, name="history_view"),
+    path("roster/", views.roster_view, name="roster_view"),
+    path("sessions/<uuid:session_id>/report/", views.session_report_view, name="session_report"),
+    path("add_manually", views.add_manually, name="add_manually"),
+    # APIs
+    path("api/sessions/start/", views.api_start_session, name="api_start_session"),
+    path("api/sessions/<uuid:session_id>/state/", views.api_session_state, name="api_session_state"),
+    path("api/sessions/<uuid:session_id>/qr/", views.api_session_qr, name="api_session_qr"),
+    path("api/sessions/<uuid:session_id>/rotate/", views.api_rotate_qr, name="api_rotate_qr"),
+    path("api/sessions/<uuid:session_id>/end/", views.api_end_session, name="api_end_session"),
+    path("api/sessions/<uuid:session_id>/reopen/", views.api_reopen_session, name="api_reopen_session"),
+    path("api/sessions/<uuid:session_id>/delete/", views.api_delete_session, name="api_delete_session"),
+    path("api/sessions/<uuid:session_id>/toggle/", views.api_toggle_student, name="api_toggle_student"),
+    path("api/sessions/<uuid:session_id>/bulk/", views.api_bulk_action, name="api_bulk_action"),
+    path("api/sessions/<uuid:session_id>/export/", views.api_export_csv, name="api_export_csv"),
+]

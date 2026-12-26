@@ -1,0 +1,371 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Projector View — {{ state.course_code }} | {{ institution_name }}</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --su-navy: #071A33;
+        --su-surface: #0D2B52;
+        --su-gold: #DFA839;
+        --su-green: #34D399;
+        --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background: radial-gradient(circle at 80% 20%, #134074 0%, var(--su-navy) 62%);
+        color: #FFFFFF;
+        font-family: "Plus Jakarta Sans", sans-serif;
+        display: flex;
+        flex-direction: column;
+      }
+      .proj-top {
+        padding: 20px 36px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        border-bottom: 2px solid rgba(223, 168, 57, 0.35);
+      }
+      .proj-brand {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+      }
+      .proj-brand strong {
+        display: block;
+        font-size: 20px;
+        letter-spacing: -0.02em;
+      }
+      .proj-brand span {
+        font-size: 13px;
+        color: rgba(255,255,255,0.72);
+      }
+      .proj-controls {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+      }
+      .proj-btn {
+        background: rgba(255,255,255,0.1);
+        color: #FFFFFF;
+        border: 1px solid rgba(255,255,255,0.22);
+        padding: 9px 16px;
+        border-radius: 10px;
+        font-weight: 600;
+        font-size: 13.5px;
+        cursor: pointer;
+        text-decoration: none;
+        font-family: inherit;
+        transition: background 150ms var(--ease-out), transform 130ms var(--ease-out);
+      }
+      .proj-btn:hover { background: rgba(255,255,255,0.18); }
+      .proj-btn:active { transform: scale(0.97); }
+      .proj-btn.active { background: rgba(223, 168, 57, 0.25); border-color: var(--su-gold); }
+
+      .proj-main {
+        flex: 1;
+        display: grid;
+        grid-template-columns: minmax(340px, 500px) minmax(0, 1fr);
+        gap: 48px;
+        padding: 36px 48px;
+        align-items: center;
+        max-width: 1480px;
+        width: 100%;
+        margin: 0 auto;
+      }
+      .qr-card {
+        background: #FFFFFF;
+        border-radius: 26px;
+        padding: 28px;
+        text-align: center;
+        box-shadow: 0 32px 80px rgba(0, 0, 0, 0.4);
+      }
+      .qr-card img {
+        display: block;
+        width: 100%;
+        max-width: 390px;
+        height: auto;
+        margin: 0 auto;
+        border-radius: 12px;
+      }
+      .qr-bar {
+        margin-top: 18px;
+        height: 8px;
+        border-radius: 999px;
+        background: #E2E8F0;
+        overflow: hidden;
+      }
+      .qr-bar-fill {
+        height: 100%;
+        background: linear-gradient(90deg, #C8962E, #0B2545);
+        transition: width 900ms linear;
+      }
+      .qr-timer-text {
+        margin-top: 10px;
+        font-family: "JetBrains Mono", monospace;
+        font-size: 14px;
+        font-weight: 700;
+        color: #0B2545;
+      }
+
+      .info-col h1 {
+        margin: 0;
+        font-size: clamp(32px, 4vw, 52px);
+        line-height: 1.08;
+        letter-spacing: -0.03em;
+      }
+      .course-meta {
+        margin-top: 12px;
+        font-size: 19px;
+        color: rgba(255,255,255,0.8);
+      }
+      .pin-banner {
+        margin-top: 28px;
+        padding: 20px 28px;
+        border-radius: 18px;
+        background: rgba(223, 168, 57, 0.14);
+        border: 1.5px solid rgba(223, 168, 57, 0.55);
+        display: inline-flex;
+        align-items: center;
+        gap: 24px;
+      }
+      .pin-banner-label {
+        font-size: 14px;
+        font-weight: 600;
+        color: #FDE68A;
+      }
+      .pin-banner-code {
+        font-family: "JetBrains Mono", monospace;
+        font-size: 46px;
+        font-weight: 800;
+        letter-spacing: 0.2em;
+        color: #FFFFFF;
+        line-height: 1;
+      }
+
+      .stats-row {
+        margin-top: 32px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 32px;
+      }
+      .stat-big .num {
+        font-family: "JetBrains Mono", monospace;
+        font-size: 48px;
+        font-weight: 800;
+        line-height: 1;
+        color: var(--su-green);
+      }
+      .stat-big.gold .num { color: var(--su-gold); }
+      .stat-big .lbl {
+        margin-top: 6px;
+        font-size: 14px;
+        color: rgba(255,255,255,0.72);
+      }
+
+      .recent-box {
+        margin-top: 32px;
+        padding: 18px 22px;
+        border-radius: 16px;
+        background: rgba(255,255,255,0.06);
+        border: 1px solid rgba(255,255,255,0.12);
+      }
+      .recent-box h3 {
+        margin: 0 0 12px;
+        font-size: 13px;
+        font-weight: 600;
+        color: rgba(255,255,255,0.7);
+      }
+      .recent-list {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      .recent-chip {
+        padding: 6px 12px;
+        border-radius: 999px;
+        background: rgba(52, 211, 153, 0.16);
+        border: 1px solid rgba(52, 211, 153, 0.38);
+        font-size: 13px;
+        font-weight: 600;
+      }
+      .proj-url {
+        margin-top: 18px;
+        font-family: "JetBrains Mono", monospace;
+        font-size: 14px;
+        color: rgba(255,255,255,0.7);
+        word-break: break-all;
+      }
+      @media (max-width: 960px) {
+        .proj-main { grid-template-columns: 1fr; padding: 24px; text-align: center; }
+        .stats-row { justify-content: center; }
+        .recent-list { justify-content: center; }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="proj-top">
+      <div class="proj-brand">
+        <svg width="42" height="42" viewBox="0 0 48 48" fill="none" aria-hidden="true">
+          <path d="M24 3L6 10.5V22.5C6 33.4 13.7 42.9 24 45.5C34.3 42.9 42 33.4 42 22.5V10.5L24 3Z" fill="#134074" stroke="#DFA839" stroke-width="2.2"/>
+          <rect x="17" y="17" width="6" height="6" rx="1" fill="#DFA839"/>
+          <rect x="25" y="17" width="6" height="6" rx="1" fill="#FFFFFF"/>
+          <rect x="17" y="25" width="6" height="6" rx="1" fill="#FFFFFF"/>
+          <rect x="25" y="25" width="6" height="6" rx="1" fill="#DFA839"/>
+        </svg>
+        <div>
+          <strong>{{ institution_name }}</strong>
+          <span>Scan on Campus Wi-Fi to Mark Attendance</span>
+        </div>
+      </div>
+
+      <div class="proj-controls">
+        <button type="button" class="proj-btn" id="chimeToggle">Sound: Off</button>
+        <button type="button" class="proj-btn" id="fullscreenBtn">Fullscreen</button>
+        <a href="{% url 'faculty_view' %}?session={{ session.id }}" class="proj-btn">Exit (Esc)</a>
+      </div>
+    </header>
+
+    <main class="proj-main">
+      <div class="qr-card">
+        <img id="projQr" src="{% url 'api_session_qr' session.id %}?t={{ state.qr_token }}" alt="Attendance QR Code" />
+        <div class="qr-bar"><div class="qr-bar-fill" id="projBar" style="width:100%"></div></div>
+        <div class="qr-timer-text" id="projTimer">Refreshes in {{ state.seconds_remaining }}s</div>
+      </div>
+
+      <div class="info-col">
+        <h1>{{ state.course_code }} — {{ state.course_name }}</h1>
+        <div class="course-meta">{{ state.faculty_name }} &bull; Room {{ state.room }}</div>
+
+        {% if state.require_pin %}
+          <div class="pin-banner">
+            <div class="pin-banner-label">Classroom PIN</div>
+            <div class="pin-banner-code" id="projPin">{{ state.pin_code }}</div>
+          </div>
+        {% endif %}
+
+        <div class="stats-row">
+          <div class="stat-big">
+            <div class="num" id="projPresent">{{ state.present_count }}/{{ state.total_eligible }}</div>
+            <div class="lbl">Students checked in</div>
+          </div>
+          <div class="stat-big gold">
+            <div class="num" id="projPct">{{ state.percentage }}%</div>
+            <div class="lbl">Live attendance</div>
+          </div>
+        </div>
+
+        <div class="recent-box">
+          <h3>Latest verified check-ins</h3>
+          <div class="recent-list" id="projRecent"></div>
+        </div>
+
+        <div class="proj-url" id="projUrl">{{ state.checkin_url }}</div>
+      </div>
+    </main>
+
+    <script>
+      let state = {{ state_json|safe }};
+      let prevPresent = state.present_count;
+      let lastToken = state.qr_token;
+      let countdown = state.seconds_remaining;
+      let chimeEnabled = false;
+
+      function playChime() {
+        try {
+          const ctx = new (window.AudioContext || window.webkitAudioContext)();
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(660, ctx.currentTime);
+          osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.08);
+          gain.gain.setValueAtTime(0.08, ctx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.25);
+          osc.connect(gain).connect(ctx.destination);
+          osc.start();
+          osc.stop(ctx.currentTime + 0.26);
+        } catch (_) {}
+      }
+
+      function render() {
+        document.getElementById("projPresent").textContent = `${state.present_count}/${state.total_eligible}`;
+        document.getElementById("projPct").textContent = `${state.percentage}%`;
+        document.getElementById("projUrl").textContent = state.checkin_url;
+
+        const bar = document.getElementById("projBar");
+        const timer = document.getElementById("projTimer");
+        if (!state.is_active) {
+          bar.style.width = "0%";
+          timer.textContent = "Session closed";
+        } else if (state.rotate_interval_sec === 0) {
+          bar.style.width = "100%";
+          timer.textContent = "Static QR";
+        } else {
+          const pct = Math.max(0, Math.min(100, (countdown / state.rotate_interval_sec) * 100));
+          bar.style.width = `${pct}%`;
+          timer.textContent = `Anti-proxy QR refreshes in ${Math.max(0, countdown)}s`;
+        }
+
+        const recentWrap = document.getElementById("projRecent");
+        recentWrap.innerHTML = state.recent.length
+          ? state.recent.slice(0, 6).map((r) => `<span class="recent-chip">${r.name} · ${r.marked_at}</span>`).join("")
+          : `<span style="color:rgba(255,255,255,0.6); font-size:13px;">Waiting for students to scan...</span>`;
+
+        if (state.qr_token !== lastToken) {
+          lastToken = state.qr_token;
+          document.getElementById("projQr").src = `/api/sessions/${state.session_id}/qr/?t=${encodeURIComponent(state.qr_token)}`;
+        }
+      }
+
+      async function poll() {
+        try {
+          const res = await fetch(`/api/sessions/${state.session_id}/state/`, { cache: "no-store" });
+          if (!res.ok) return;
+          const next = await res.json();
+          if (chimeEnabled && next.present_count > prevPresent) playChime();
+          prevPresent = next.present_count;
+          state = next;
+          countdown = next.seconds_remaining;
+          render();
+        } catch (_) {}
+      }
+
+      document.getElementById("chimeToggle").addEventListener("click", (e) => {
+        chimeEnabled = !chimeEnabled;
+        e.target.textContent = `Sound: ${chimeEnabled ? "On" : "Off"}`;
+        e.target.classList.toggle("active", chimeEnabled);
+        if (chimeEnabled) playChime();
+      });
+
+      document.getElementById("fullscreenBtn").addEventListener("click", () => {
+        if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+        else document.exitFullscreen?.();
+      });
+
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && !document.fullscreenElement) {
+          window.location.href = `/?session=${encodeURIComponent(state.session_id)}`;
+        }
+      });
+
+      render();
+      setInterval(() => {
+        if (state.is_active && state.rotate_interval_sec > 0 && countdown > 0) {
+          countdown -= 1;
+          render();
+        }
+      }, 1000);
+      setInterval(poll, 2000);
+    </script>
+  </body>
+</html>

@@ -1,0 +1,228 @@
+import secrets
+import uuid
+from datetime import timedelta
+
+from django.core.validators import MaxValueValidator, MinValueValidator
+from django.db import models
+from django.utils import timezone
+
+
+def generate_qr_token() -> str:
+    return secrets.token_urlsafe(12)
+
+
+def generate_pin() -> str:
+    return f"{secrets.randbelow(9000) + 1000}"
+
+
+class Branch(models.Model):
+    code = models.CharField(max_length=12, unique=True)
+    name = models.CharField(max_length=120, blank=True, default="")
+
+    class Meta:
+        verbose_name = "Department / Branch"
+        verbose_name_plural = "Departments / Branches"
+        ordering = ["code"]
+
+    def __str__(self) -> str:
+        return self.code
+
+
+class Year(models.Model):
+    year = models.IntegerField(
+        unique=True,
+        validators=[MinValueValidator(1), MaxValueValidator(4)],
+    )
+
+    class Meta:
+        ordering = ["year"]
+
+    def __str__(self) -> str:
+        suffix = {1: "st", 2: "nd", 3: "rd"}.get(self.year, "th")
+        return f"{self.year}{suffix} Year"
+
+
+class Section(models.Model):
+    section = models.CharField(max_length=4, unique=True)
+
+    class Meta:
+        ordering = ["section"]
+
+    def __str__(self) -> str:
+        return self.section
+
+
+class Student(models.Model):
+    s_roll = models.CharField("USN / Roll Number", max_length=24, primary_key=True)
+    s_fname = models.CharField("First Name", max_length=40)
+    s_lname = models.CharField("Last Name", max_length=40, blank=True, default="")
+    email = models.EmailField(blank=True, default="")
+    s_branch = models.ForeignKey(Branch, on_delete=models.CASCADE, related_name="students")
+    s_section = models.ForeignKey(Section, on_delete=models.CASCADE, related_name="students")
+    s_year = models.ForeignKey(Year, on_delete=models.CASCADE, related_name="students")
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["s_roll"]
+
+    @property
+    def full_name(self) -> str:
+        return f"{self.s_fname} {self.s_lname}".strip()
+
+    def __str__(self) -> str:
+        return f"{self.full_name} ({self.s_roll})"
+
+
+class Course(models.Model):
+    code = models.CharField(max_length=20, unique=True)
+    name = models.CharField(max_length=140)
+    faculty_name = models.CharField(max_length=100, default="Faculty")
+    branch = models.ForeignKey(Branch, on_delete=models.CASCADE, related_name="courses")
+    year = models.ForeignKey(Year, on_delete=models.CASCADE, related_name="courses")
+    section = models.ForeignKey(Section, on_delete=models.CASCADE, related_name="courses")
+    credits = models.PositiveSmallIntegerField(default=3)
+
+    class Meta:
+        ordering = ["code"]
+
+    def eligible_students(self):
+        return Student.objects.filter(
+            s_branch=self.branch,
+            s_year=self.year,
+            s_section=self.section,
+            is_active=True,
+        ).order_by("s_roll")
+
+    def __str__(self) -> str:
+        return f"{self.code} — {self.name}"
+
+
+class AttendanceSession(models.Model):
+    ROTATE_CHOICES = [
+        (15, "Every 15 seconds"),
+        (20, "Every 20 seconds"),
+        (30, "Every 30 seconds"),
+        (60, "Every 60 seconds"),
+        (0, "Static (no rotation)"),
+    ]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    course = models.ForeignKey(Course, on_delete=models.CASCADE, related_name="sessions")
+    room = models.CharField(max_length=40, default="LH-101")
+    started_at = models.DateTimeField(default=timezone.now)
+    ended_at = models.DateTimeField(null=True, blank=True)
+    is_active = models.BooleanField(default=True)
+
+    qr_token = models.CharField(max_length=32, unique=True, default=generate_qr_token)
+    previous_qr_token = models.CharField(max_length=32, blank=True, default="")
+    token_rotated_at = models.DateTimeField(default=timezone.now)
+    rotate_interval_sec = models.PositiveSmallIntegerField(
+        default=20,
+        choices=ROTATE_CHOICES,
+    )
+
+    pin_code = models.CharField(max_length=6, default=generate_pin)
+    require_pin = models.BooleanField(default=True)
+    block_duplicate_device = models.BooleanField(default=False)
+    notes = models.CharField(max_length=240, blank=True, default="")
+
+    class Meta:
+        ordering = ["-started_at"]
+
+    def refresh_token_if_needed(self, force: bool = False) -> bool:
+        if not self.is_active:
+            return False
+        if not force and self.rotate_interval_sec == 0:
+            return False
+        elapsed = (timezone.now() - self.token_rotated_at).total_seconds()
+        if force or elapsed >= self.rotate_interval_sec:
+            self.previous_qr_token = self.qr_token
+            self.qr_token = generate_qr_token()
+            self.token_rotated_at = timezone.now()
+            self.save(update_fields=["previous_qr_token", "qr_token", "token_rotated_at"])
+            return True
+        return False
+
+    def seconds_until_rotation(self) -> int:
+        if not self.is_active or self.rotate_interval_sec == 0:
+            return 0
+        elapsed = (timezone.now() - self.token_rotated_at).total_seconds()
+        return max(0, int(round(self.rotate_interval_sec - elapsed)))
+
+    def is_token_valid(self, token: str, grace_seconds: int = 12) -> bool:
+        if not self.is_active:
+            return False
+        if token == self.qr_token:
+            return True
+        if (
+            self.previous_qr_token
+            and token == self.previous_qr_token
+            and timezone.now() - self.token_rotated_at <= timedelta(seconds=grace_seconds)
+        ):
+            return True
+        return False
+
+    def end_session(self) -> None:
+        self.is_active = False
+        self.ended_at = timezone.now()
+        self.save(update_fields=["is_active", "ended_at"])
+
+    @property
+    def total_eligible(self) -> int:
+        return self.course.eligible_students().count()
+
+    @property
+    def present_count(self) -> int:
+        return self.records.count()
+
+    @property
+    def flagged_count(self) -> int:
+        return self.records.filter(is_flagged=True).count()
+
+    @property
+    def attendance_percentage(self) -> float:
+        total = self.total_eligible
+        if total == 0:
+            return 0.0
+        return round((self.present_count / total) * 100, 1)
+
+    def __str__(self) -> str:
+        return f"{self.course.code} ({self.room}) — {self.started_at:%d %b %Y, %H:%M}"
+
+
+class AttendanceRecord(models.Model):
+    METHOD_QR = "qr"
+    METHOD_MANUAL = "manual"
+    METHOD_CHOICES = [
+        (METHOD_QR, "QR Scan"),
+        (METHOD_MANUAL, "Manual"),
+    ]
+
+    STATUS_PRESENT = "present"
+    STATUS_LATE = "late"
+    STATUS_CHOICES = [
+        (STATUS_PRESENT, "Present"),
+        (STATUS_LATE, "Late"),
+    ]
+
+    session = models.ForeignKey(
+        AttendanceSession, on_delete=models.CASCADE, related_name="records"
+    )
+    student = models.ForeignKey(
+        Student, on_delete=models.CASCADE, related_name="attendance_records"
+    )
+    marked_at = models.DateTimeField(default=timezone.now)
+    method = models.CharField(max_length=12, choices=METHOD_CHOICES, default=METHOD_QR)
+    status = models.CharField(max_length=12, choices=STATUS_CHOICES, default=STATUS_PRESENT)
+    ip_address = models.GenericIPAddressField(null=True, blank=True)
+    device_hash = models.CharField(max_length=64, blank=True, default="")
+    is_flagged = models.BooleanField(default=False)
+    flag_reason = models.CharField(max_length=160, blank=True, default="")
+
+    class Meta:
+        unique_together = ("session", "student")
+        ordering = ["-marked_at"]
+
+    def __str__(self) -> str:
+        return f"{self.student.s_roll} — {self.session.course.code} ({self.status})"
