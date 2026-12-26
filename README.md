@@ -40,7 +40,7 @@ Traditional paper registers and static QR attendance apps break down in real cla
 
 ## Output Screenshots
 
-> Captured directly from the running **Real-Attend** application with seeded Sharnbasva University data (`22CS51`, `3SU22...` USNs).
+> Captured directly from the running **Real-Attend** application with seeded Sharnbasva University data (`22CS51`, `SG23CSE001`–`SG23CSE180` USNs).
 
 ### 1. Faculty Sign In (`/login/`)
 ![Faculty Sign In](docs/screenshots/01-faculty-login.png)
@@ -302,7 +302,7 @@ python manage.py migrate
 python manage.py seed_university
 ```
 
-This creates realistic Sharnbasva University departments (`CSE`, `AI&DS`, `ECE`, `EEE`, `ME`, `CIVIL`, `CSD`), 5 courses, 32 students (`3SU22...` USNs), 6 historical sessions, 1 active live session, and a demo faculty account.
+This creates **180 Sharnbasva University CSE students (`SG23CSE001`–`SG23CSE180`)** split cleanly into Section A (`001–060`), Section B (`061–120`), and Section C (`121–180`), along with 7 departments, 5 courses, 6 historical sessions, 1 active live session, and demo login accounts.
 
 ### 4. Start the Server
 
@@ -312,11 +312,14 @@ python manage.py runserver 0.0.0.0:8080
 
 Open **`http://localhost:8080`** and sign in at `/login/`:
 
-| Role | Username | Password |
-| --- | --- | --- |
-| Demo Faculty (from `seed_university`) | `faculty` | `SU@Faculty2026` |
+| Role | Access | Username | Password |
+| --- | --- | --- | --- |
+| Faculty / Superuser | Full Console + `/admin/` | `faculty` | `SU@Faculty2026` |
+| University Admin | Full Console + `/admin/` | `admin` | `SU@Admin2026` |
+| Lecturer (Staff) | Faculty Console only (no superuser) | `lecturer` | `SU@Lecturer2026` |
+| Students (`SG23CSE001`–`SG23CSE180`) | QR Check-In & `/my-attendance/` | *No password needed* | Classroom 4-digit PIN (e.g., `4826` on live demo) |
 
-> Change the demo password before live campus deployment: `python manage.py changepassword faculty`.
+> Change all demo passwords before live campus deployment (e.g., `python manage.py changepassword faculty`).
 
 ### Windows Firewall (For Campus Wi-Fi Scanning)
 

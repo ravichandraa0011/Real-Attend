@@ -40,7 +40,7 @@ class HardenedAttendancePlatformTests(TestCase):
             section=self.section,
         )
         self.s1 = Student.objects.create(
-            s_roll="3SU22CS001",
+            s_roll="SG23CSE001",
             s_fname="Aarav",
             s_lname="Deshmukh",
             s_branch=self.cse,
@@ -48,7 +48,7 @@ class HardenedAttendancePlatformTests(TestCase):
             s_section=self.section,
         )
         self.s2 = Student.objects.create(
-            s_roll="3SU22CS002",
+            s_roll="SG23CSE002",
             s_fname="Ananya",
             s_lname="Kulkarni",
             s_branch=self.cse,
@@ -56,7 +56,7 @@ class HardenedAttendancePlatformTests(TestCase):
             s_section=self.section,
         )
         self.other_branch_student = Student.objects.create(
-            s_roll="3SU22EC001",
+            s_roll="SG23ECE001",
             s_fname="Akash",
             s_lname="Bhat",
             s_branch=self.ece,
@@ -176,7 +176,7 @@ class HardenedAttendancePlatformTests(TestCase):
     def test_csv_export_neutralizes_formula_injection(self):
         self.client.force_login(self.faculty)
         evil = Student.objects.create(
-            s_roll="3SU22CS099",
+            s_roll="SG23CSE099",
             s_fname="=CMD|' /C calc'!A0",
             s_lname="Test",
             s_branch=self.cse,
@@ -193,15 +193,15 @@ class HardenedAttendancePlatformTests(TestCase):
         self.client.force_login(self.faculty)
         csv_content = (
             "usn,first_name,last_name,email,branch,year,section\n"
-            "3SU22CS050,Kiran,Patil,kiran@sharnbasvauniversity.edu.in,CSE,3,A\n"
-            "3SU22CS051,Neha,Rao,,CSE,3,A\n"
+            "SG23CSE181,Kiran,Patil,kiran@sharnbasvauniversity.edu.in,CSE,3,A\n"
+            "SG23CSE182,Neha,Rao,,CSE,3,A\n"
             "BAD,Missing,,invalid,CSE,3,A\n"
         ).encode("utf-8")
         upload = SimpleUploadedFile("students.csv", csv_content, content_type="text/csv")
         resp = self.client.post(reverse("roster_view"), {"action": "import_csv", "csv_file": upload})
         self.assertEqual(resp.status_code, 302)
-        self.assertTrue(Student.objects.filter(s_roll="3SU22CS050").exists())
-        self.assertTrue(Student.objects.filter(s_roll="3SU22CS051").exists())
+        self.assertTrue(Student.objects.filter(s_roll="SG23CSE181").exists())
+        self.assertTrue(Student.objects.filter(s_roll="SG23CSE182").exists())
 
     def test_regenerate_pin_api(self):
         self.client.force_login(self.faculty)

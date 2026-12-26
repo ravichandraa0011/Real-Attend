@@ -241,7 +241,7 @@ def roster_view(request):
             section_id = request.POST.get("section_id")
 
             if not USN_PATTERN.match(roll):
-                error = "Invalid USN format. Use 3–24 uppercase letters/numbers (e.g., 3SU22CS019)."
+                error = "Invalid USN format. Use 3–24 uppercase letters/numbers (e.g., SG23CSE181)."
             elif not (fname and branch_id and year_id and section_id):
                 error = "Please fill all required student fields."
             else:
@@ -381,8 +381,8 @@ def download_sample_csv(request):
     response["Content-Disposition"] = 'attachment; filename="SU_Student_Import_Sample.csv"'
     writer = csv.writer(response)
     writer.writerow(["usn", "first_name", "last_name", "email", "branch", "year", "section"])
-    writer.writerow(["3SU22CS019", "Vinayak", "Kulkarni", "3su22cs019@sharnbasvauniversity.edu.in", "CSE", "3", "A"])
-    writer.writerow(["3SU22CS020", "Spoorthi", "Patil", "3su22cs020@sharnbasvauniversity.edu.in", "CSE", "3", "A"])
+    writer.writerow(["SG23CSE181", "Vinayak", "Kulkarni", "sg23cse181@sharnbasvauniversity.edu.in", "CSE", "3", "A"])
+    writer.writerow(["SG23CSE182", "Spoorthi", "Patil", "sg23cse182@sharnbasvauniversity.edu.in", "CSE", "3", "A"])
     return response
 
 
