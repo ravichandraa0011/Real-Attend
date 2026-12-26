@@ -55,6 +55,13 @@ class Section(models.Model):
 
 class Student(models.Model):
     s_roll = models.CharField("USN / Roll Number", max_length=24, primary_key=True)
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="student_profile",
+    )
     s_fname = models.CharField("First Name", max_length=40)
     s_lname = models.CharField("Last Name", max_length=40, blank=True, default="")
     email = models.EmailField(blank=True, default="")

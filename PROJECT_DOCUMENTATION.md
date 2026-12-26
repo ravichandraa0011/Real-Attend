@@ -490,14 +490,14 @@ Real-Attend/
 ## 11. Seeded Data & All Login Credentials
 
 ### User Accounts
-| Role | Login URL | Access Level | Username | Password |
-| --- | --- | --- | --- | --- |
-| **Faculty / Superuser** | `/login/`, `/admin/` | Full Console + Backup JSON + Admin | `faculty` | `SU@Faculty2026` |
-| **University Admin** | `/login/`, `/admin/` | Full Console + Backup JSON + Admin | `admin` | `SU@Admin2026` |
-| **Lecturer (Staff)** | `/login/` | Faculty Console only (no superuser) | `lecturer` | `SU@Lecturer2026` |
-| **Students (`SG23CSE001`–`SG23CSE180`)** | `/checkin/<token>/`, `/my-attendance/`, `/leave/`, `/scan/` | Frictionless student access | *No password* | Classroom 4-digit PIN (live demo: `4826`) |
+Accounts are provisioned exclusively from environment variables (`SEED_FACULTY_PASSWORD`, `SEED_ADMIN_PASSWORD`, `SEED_LECTURER_PASSWORD`, and optional `SEED_STUDENT_PASSWORD`). No hardcoded credentials are stored in source control.
 
-> Change default passwords before deploying publicly: `python manage.py changepassword faculty`.
+- **Faculty / Superuser** (`faculty`): Full Console + Backup JSON + Django Admin.
+- **University Admin** (`admin`): Full Console + Backup JSON + Django Admin.
+- **Lecturer** (`lecturer`): Scoped to owned courses only (no superuser privileges).
+- **Students (`SG23CSE001`–`SG23CSE180`)**: Authenticate via `/student-login/` for `/my-attendance/` and `/leave/`, and check in via rotating QR + classroom PIN in class.
+
+> Always rotate credentials using `python manage.py changepassword <username>` or environment variables.
 
 ### Seeded Academic Dataset
 - **180 CSE Students (`SG23CSE001`–`SG23CSE180`)** — Section A (`001–060`), Section B (`061–120`), Section C (`121–180`).

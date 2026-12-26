@@ -1,20 +1,26 @@
 from django.conf import settings
+from django.contrib.auth import authenticate, login
+from django.contrib.auth.views import redirect_to_login
 from django.db import IntegrityError, transaction
 from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
 
 from FacultyView.models import AttendanceRecord, AttendanceSession, Course, LeaveRequest, Student
 from FacultyView.utils import (
     attach_device_cookie,
     attendance_recovery_plan,
     build_device_hash,
+    clear_login_failures,
     clear_pin_failures,
     get_client_ip,
     get_or_issue_device_cookie,
     hash_value,
     haversine_meters,
+    is_login_locked,
     is_pin_locked,
+    record_login_failure,
     record_pin_failure,
 )
 
@@ -240,9 +246,39 @@ def student_receipt(request, receipt_code):
     )
 
 
+def student_login_view(request):
+    """Student authentication portal using linked USN account."""
+    if request.user.is_authenticated:
+        return redirect("my_attendance")
+    error = ""
+    next_url = request.GET.get("next") or request.POST.get("next") or ""
+    ip_addr = get_client_ip(request)
+    if request.method == "POST":
+        username = request.POST.get("username", "").strip()
+        password = request.POST.get("password", "")
+        locked, lockout_sec = is_login_locked(username, ip_addr)
+        if locked:
+            error = f"Too many failed login attempts. Try again in {lockout_sec} seconds."
+        else:
+            user = authenticate(request, username=username, password=password)
+            if user is not None and user.is_active:
+                clear_login_failures(username, ip_addr)
+                login(request, user)
+                if next_url and url_has_allowed_host_and_scheme(
+                    next_url, allowed_hosts={request.get_host()}, require_https=request.is_secure()
+                ):
+                    return redirect(next_url)
+                return redirect("my_attendance")
+            record_login_failure(username, ip_addr)
+            error = "Invalid USN or password."
+    return render(request, "StudentView/student_login.html", {"error": error, "next": next_url})
+
+
 def my_attendance(request):
-    """Public student self-service lookup by USN showing per-subject attendance & 75% status."""
-    usn = request.GET.get("usn", "").strip().upper()
+    """Authenticated student self-service lookup (staff may query any USN; students see only their own)."""
+    if not request.user.is_authenticated:
+        return redirect_to_login(request.get_full_path(), "/student-login/")
+
     student = None
     subject_rows = []
     overall_pct = 0.0
@@ -250,35 +286,36 @@ def my_attendance(request):
     total_attended = 0
     error = ""
 
-    if usn:
-        student = Student.objects.select_related("s_branch", "s_year", "s_section").filter(
-            s_roll=usn, is_active=True
-        ).first()
+    if request.user.is_staff:
+        usn = request.GET.get("usn", "").strip().upper()
+        if usn:
+            student = Student.objects.select_related("s_branch", "s_year", "s_section").filter(
+                s_roll=usn, is_active=True
+            ).first()
+            if not student:
+                error = f"No active student record found for USN {usn}."
+    else:
+        student = getattr(request.user, "student_profile", None)
+        usn = student.s_roll if student else ""
         if not student:
-            error = f"No active student record found for USN {usn}."
-        else:
-            courses = Course.objects.filter(
-                branch=student.s_branch,
-                year=student.s_year,
-                section=student.s_section,
-            ).order_by("code")
-            for c in courses:
-                held = AttendanceSession.objects.filter(course=c).count()
-                attended = AttendanceRecord.objects.filter(session__course=c, student=student).count()
-                plan = attendance_recovery_plan(attended, held, settings.ATTENDANCE_MIN_THRESHOLD)
-                total_held += held
-                total_attended += attended
-                subject_rows.append(
-                    {
-                        "course": c,
-                        "held": held,
-                        "attended": attended,
-                        **plan,
-                    }
-                )
-            overall = attendance_recovery_plan(total_attended, total_held, settings.ATTENDANCE_MIN_THRESHOLD)
-            overall_pct = overall["percentage"]
-            overall_plan = overall
+            error = "Your account is not linked to an active student profile."
+
+    if student:
+        courses = Course.objects.filter(
+            branch=student.s_branch,
+            year=student.s_year,
+            section=student.s_section,
+        ).order_by("code")
+        for c in courses:
+            held = AttendanceSession.objects.filter(course=c).count()
+            attended = AttendanceRecord.objects.filter(session__course=c, student=student).count()
+            plan = attendance_recovery_plan(attended, held, settings.ATTENDANCE_MIN_THRESHOLD)
+            total_held += held
+            total_attended += attended
+            subject_rows.append({"course": c, "held": held, "attended": attended, **plan})
+        overall = attendance_recovery_plan(total_attended, total_held, settings.ATTENDANCE_MIN_THRESHOLD)
+        overall_pct = overall["percentage"]
+        overall_plan = overall
     else:
         overall_plan = {"percentage": 0.0, "is_shortage": False, "classes_needed": 0, "safe_to_miss": 0}
 

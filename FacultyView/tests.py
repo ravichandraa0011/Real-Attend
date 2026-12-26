@@ -113,7 +113,14 @@ class HardenedAttendancePlatformTests(TestCase):
 
     def test_public_student_routes_render_ok(self):
         self.assertEqual(self.client.get(reverse("login")).status_code, 200)
+        self.assertEqual(self.client.get(reverse("student_login")).status_code, 200)
         self.assertEqual(self.client.get(reverse("student_checkin", args=[self.session.qr_token])).status_code, 200)
+        # /my-attendance/ redirects anonymous users to student login
+        anon_resp = self.client.get(f"{reverse('my_attendance')}?usn={self.s1.s_roll}")
+        self.assertEqual(anon_resp.status_code, 302)
+        self.assertIn("/student-login/", anon_resp["Location"])
+        # Staff can query student summary when authenticated
+        self.client.force_login(self.faculty)
         resp = self.client.get(f"{reverse('my_attendance')}?usn={self.s1.s_roll}")
         self.assertEqual(resp.status_code, 200)
         self.assertContains(resp, "Aarav Deshmukh")

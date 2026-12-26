@@ -1,8 +1,10 @@
+import os
 from datetime import timedelta
 import random
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.core.management.base import BaseCommand
+from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
 
 from FacultyView.models import (
@@ -57,14 +59,24 @@ class Command(BaseCommand):
             Student.objects.all().delete()
             self.stdout.write("Cleared previous students, courses, sessions, and records.")
 
-        # Demo accounts for console & Django admin
+        # Accounts read passwords from env vars; refuse defaults when DEBUG is False
         User = get_user_model()
-        accounts = [
-            ("faculty", "SU@Faculty2026", "faculty@sharnbasvauniversity.edu.in", "Dr. Shivakumar", "M.", True, True),
-            ("admin", "SU@Admin2026", "admin@sharnbasvauniversity.edu.in", "University", "Admin", True, True),
-            ("lecturer", "SU@Lecturer2026", "lecturer@sharnbasvauniversity.edu.in", "Prof. Rajeshwari", "K.", True, False),
+        env_specs = [
+            ("faculty", "SEED_FACULTY_PASSWORD", "faculty@sharnbasvauniversity.edu.in", "Dr. Shivakumar", "M.", True, True),
+            ("admin", "SEED_ADMIN_PASSWORD", "admin@sharnbasvauniversity.edu.in", "University", "Admin", True, True),
+            ("lecturer", "SEED_LECTURER_PASSWORD", "lecturer@sharnbasvauniversity.edu.in", "Prof. Rajeshwari", "K.", True, False),
         ]
-        for username, password, email, fname, lname, is_staff, is_super in accounts:
+        for username, env_key, email, fname, lname, is_staff, is_super in env_specs:
+            password = os.environ.get(env_key, "").strip()
+            if not password:
+                if not settings.DEBUG:
+                    raise CommandError(
+                        f"Environment variable {env_key} must be set when DJANGO_DEBUG is False."
+                    )
+                password = os.urandom(12).hex()
+                self.stdout.write(
+                    self.style.WARNING(f"DEBUG mode: generated ephemeral password for '{username}': {password}")
+                )
             user, created = User.objects.get_or_create(
                 username=username,
                 defaults={
@@ -83,11 +95,7 @@ class Command(BaseCommand):
                 user.is_staff = is_staff
                 user.is_superuser = is_super
                 user.save()
-        self.stdout.write(
-            self.style.WARNING(
-                "Accounts ready -> faculty: SU@Faculty2026 | admin: SU@Admin2026 | lecturer: SU@Lecturer2026"
-            )
-        )
+        self.stdout.write(self.style.SUCCESS("Staff accounts verified."))
 
         branches_data = [
             ("CSE", "Computer Science & Engineering"),

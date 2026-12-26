@@ -34,9 +34,13 @@ from .utils import (
     api_staff_required,
     attendance_recovery_plan,
     build_checkin_url,
+    clear_login_failures,
     csv_safe,
     generate_qr_png_bytes,
+    get_client_ip,
+    is_login_locked,
     log_audit,
+    record_login_failure,
     serialize_session_state,
     staff_required,
     sync_static_qr_file,
@@ -84,17 +88,27 @@ def login_view(request):
 
     error = ""
     next_url = request.GET.get("next") or request.POST.get("next") or ""
+    ip_addr = get_client_ip(request)
 
     if request.method == "POST":
         username = request.POST.get("username", "").strip()
         password = request.POST.get("password", "")
-        user = authenticate(request, username=username, password=password)
-        if user is not None and user.is_active and user.is_staff:
-            login(request, user)
-            if next_url and url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}):
-                return redirect(next_url)
-            return redirect("faculty_view")
-        error = "Invalid faculty credentials. Please verify your username and password."
+        locked, lockout_sec = is_login_locked(username, ip_addr)
+        if locked:
+            error = f"Too many failed login attempts. Try again in {lockout_sec} seconds."
+        else:
+            user = authenticate(request, username=username, password=password)
+            if user is not None and user.is_active and user.is_staff:
+                clear_login_failures(username, ip_addr)
+                login(request, user)
+                log_audit(request, "auth.login", username, "Faculty sign in")
+                if next_url and url_has_allowed_host_and_scheme(
+                    next_url, allowed_hosts={request.get_host()}, require_https=request.is_secure()
+                ):
+                    return redirect(next_url)
+                return redirect("faculty_view")
+            record_login_failure(username, ip_addr)
+            error = "Invalid faculty credentials. Please verify your username and password."
 
     return render(
         request,
@@ -659,21 +673,9 @@ def api_start_session(request):
 
 @require_GET
 def api_health(request):
-    """Lightweight operational health & performance telemetry endpoint."""
-    t0 = time.perf_counter()
-    active_count = AttendanceSession.objects.filter(is_active=True).count()
-    student_count = Student.objects.filter(is_active=True).count()
-    db_ms = round((time.perf_counter() - t0) * 1000, 2)
-    return JsonResponse(
-        {
-            "status": "ok",
-            "institution": settings.INSTITUTION_NAME,
-            "db_latency_ms": db_ms,
-            "active_sessions": active_count,
-            "active_students": student_count,
-            "timestamp": timezone.now().isoformat(),
-        }
-    )
+    """Minimal liveness probe — leaks no internal counts or metadata."""
+    AttendanceSession.objects.exists()
+    return JsonResponse({"status": "ok"})
 
 
 @api_staff_required

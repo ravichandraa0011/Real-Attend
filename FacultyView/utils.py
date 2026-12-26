@@ -109,8 +109,54 @@ def api_staff_required(view_func):
 
 
 def get_client_ip(request) -> str:
-    # Only trust direct REMOTE_ADDR unless behind a configured proxy
-    return (request.META.get("REMOTE_ADDR") or "127.0.0.1").strip()
+    """Extract client IP safely honoring TRUSTED_PROXY_COUNT hops from X-Forwarded-For."""
+    trusted_hops = getattr(settings, "TRUSTED_PROXY_COUNT", 0)
+    remote = (request.META.get("REMOTE_ADDR") or "127.0.0.1").strip()
+    if trusted_hops <= 0:
+        return remote
+    xff = request.META.get("HTTP_X_FORWARDED_FOR", "")
+    if not xff:
+        return remote
+    chain = [ip.strip() for ip in xff.split(",") if ip.strip()]
+    if not chain:
+        return remote
+    # Take the IP added just before our trusted proxies (resistant to left-most spoofing)
+    idx = max(0, len(chain) - trusted_hops)
+    return chain[idx]
+
+
+def login_rate_limit_key(username: str, ip_address: str) -> str:
+    return f"su_login_fail:{hash_value(username.lower())}:{hash_value(ip_address)}"
+
+
+def is_login_locked(username: str, ip_address: str) -> tuple[bool, int]:
+    max_attempts = getattr(settings, "LOGIN_MAX_ATTEMPTS", 5)
+    lockout = getattr(settings, "LOGIN_LOCKOUT_SECONDS", 300)
+    data = cache.get(login_rate_limit_key(username, ip_address))
+    if data and data.get("count", 0) >= max_attempts:
+        return True, lockout
+    ip_data = cache.get(f"su_login_ip_fail:{hash_value(ip_address)}")
+    if ip_data and ip_data.get("count", 0) >= max_attempts * 4:
+        return True, lockout
+    return False, 0
+
+
+def record_login_failure(username: str, ip_address: str) -> int:
+    lockout = getattr(settings, "LOGIN_LOCKOUT_SECONDS", 300)
+    key = login_rate_limit_key(username, ip_address)
+    data = cache.get(key) or {"count": 0}
+    data["count"] += 1
+    cache.set(key, data, timeout=lockout)
+
+    ip_key = f"su_login_ip_fail:{hash_value(ip_address)}"
+    ip_data = cache.get(ip_key) or {"count": 0}
+    ip_data["count"] += 1
+    cache.set(ip_key, ip_data, timeout=lockout)
+    return data["count"]
+
+
+def clear_login_failures(username: str, ip_address: str) -> None:
+    cache.delete(login_rate_limit_key(username, ip_address))
 
 
 def get_or_issue_device_cookie(request) -> tuple[str, bool]:

@@ -34,33 +34,39 @@ INSTITUTION_PORTAL_TITLE = "Smart QR Attendance Platform"
 ATTENDANCE_MIN_THRESHOLD = 75
 
 # Security & runtime configuration
-SECRET_KEY = os.environ.get(
-    "DJANGO_SECRET_KEY",
-    "su-attendance-dev-key-change-in-production-9f8a7c6b5d4e3f2a1b0c",
-)
+from django.core.exceptions import ImproperlyConfigured
 
-DEBUG = os.environ.get("DJANGO_DEBUG", "True").lower() in ("1", "true", "yes")
+_DEV_SECRET_FALLBACK = "su-attendance-dev-key-change-in-production-9f8a7c6b5d4e3f2a1b0c"
+SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", _DEV_SECRET_FALLBACK)
 
-LOCAL_IP = _detect_local_ip()
+DEBUG = os.environ.get("DJANGO_DEBUG", "False").lower() in ("1", "true", "yes")
+
+if not DEBUG and SECRET_KEY == _DEV_SECRET_FALLBACK:
+    raise ImproperlyConfigured(
+        "DJANGO_SECRET_KEY must be set to a strong unique value when DJANGO_DEBUG is False."
+    )
+
+# Public base URL for cloud deployments (e.g., https://real-attend.onrender.com)
+PUBLIC_BASE_URL = os.environ.get("PUBLIC_BASE_URL", "").rstrip("/")
+
+LOCAL_IP = _detect_local_ip() if DEBUG else "127.0.0.1"
 SERVER_PORT = int(os.environ.get("PORT", "8080"))
 
 _extra_hosts = [
     h.strip() for h in os.environ.get("DJANGO_ALLOWED_HOSTS", "").split(",") if h.strip()
 ]
-ALLOWED_HOSTS = list(dict.fromkeys(["127.0.0.1", "localhost", LOCAL_IP, *_extra_hosts]))
+ALLOWED_HOSTS = list(dict.fromkeys(["127.0.0.1", "localhost", *([LOCAL_IP] if DEBUG else []), *_extra_hosts]))
 
 _csrf_origins = [
     o.strip() for o in os.environ.get("DJANGO_CSRF_TRUSTED_ORIGINS", "").split(",") if o.strip()
 ]
+_local_origins = (
+    [f"http://127.0.0.1:{SERVER_PORT}", f"http://localhost:{SERVER_PORT}", f"http://{LOCAL_IP}:{SERVER_PORT}"]
+    if DEBUG
+    else []
+)
 CSRF_TRUSTED_ORIGINS = list(
-    dict.fromkeys(
-        [
-            f"http://127.0.0.1:{SERVER_PORT}",
-            f"http://localhost:{SERVER_PORT}",
-            f"http://{LOCAL_IP}:{SERVER_PORT}",
-            *_csrf_origins,
-        ]
-    )
+    dict.fromkeys([*([PUBLIC_BASE_URL] if PUBLIC_BASE_URL else []), *_local_origins, *_csrf_origins])
 )
 
 # Authentication
@@ -69,38 +75,59 @@ LOGIN_REDIRECT_URL = "/"
 LOGOUT_REDIRECT_URL = "/login/"
 
 # Anti-proxy & rate-limit settings
-PIN_MAX_ATTEMPTS = 5
-PIN_LOCKOUT_SECONDS = 60
-QR_GRACE_SECONDS = 12
-LATE_THRESHOLD_MINUTES = 15
-IP_SOFT_FLAG_THRESHOLD = 2  # Soft-flag only after >2 distinct USNs from one non-loopback IP
+PIN_MAX_ATTEMPTS = int(os.environ.get("PIN_MAX_ATTEMPTS", "5"))
+PIN_SESSION_MAX_FAILURES = int(os.environ.get("PIN_SESSION_MAX_FAILURES", "25"))
+PIN_LOCKOUT_SECONDS = int(os.environ.get("PIN_LOCKOUT_SECONDS", "300"))
+LOGIN_MAX_ATTEMPTS = int(os.environ.get("LOGIN_MAX_ATTEMPTS", "5"))
+LOGIN_LOCKOUT_SECONDS = int(os.environ.get("LOGIN_LOCKOUT_SECONDS", "300"))
+QR_GRACE_SECONDS = int(os.environ.get("QR_GRACE_SECONDS", "12"))
+LATE_THRESHOLD_MINUTES = int(os.environ.get("LATE_THRESHOLD_MINUTES", "15"))
+IP_SOFT_FLAG_THRESHOLD = int(os.environ.get("IP_SOFT_FLAG_THRESHOLD", "2"))
+GPS_MAX_ACCURACY_M = int(os.environ.get("GPS_MAX_ACCURACY_M", "50"))
+TRUSTED_PROXY_COUNT = int(os.environ.get("TRUSTED_PROXY_COUNT", "0"))
 
-# Browser & Cookie Security Headers
+# Browser & Cookie Security Headers (controlled explicitly via env vars)
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = "Lax"
 SESSION_COOKIE_AGE = 60 * 60 * 8  # 8-hour faculty shift session
 SESSION_EXPIRE_AT_BROWSER_CLOSE = False
+SESSION_COOKIE_SECURE = os.environ.get("DJANGO_SESSION_COOKIE_SECURE", "True").lower() in ("1", "true", "yes")
 CSRF_COOKIE_SAMESITE = "Lax"
 CSRF_COOKIE_HTTPONLY = False  # Required so fetch() reads csrftoken for same-origin POSTs
+CSRF_COOKIE_SECURE = os.environ.get("DJANGO_CSRF_COOKIE_SECURE", "True").lower() in ("1", "true", "yes")
 X_FRAME_OPTIONS = "DENY"
 SECURE_CONTENT_TYPE_NOSNIFF = True
 SECURE_REFERRER_POLICY = "same-origin"
 
 if not DEBUG:
-    SESSION_COOKIE_SECURE = True
-    CSRF_COOKIE_SECURE = True
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
     SECURE_HSTS_SECONDS = 31536000
     SECURE_HSTS_INCLUDE_SUBDOMAINS = True
     SECURE_HSTS_PRELOAD = True
 
-# In-memory cache used for PIN brute-force rate limiting (swap to Redis in multi-worker prod)
-CACHES = {
-    "default": {
-        "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
-        "LOCATION": "su-attendance-cache",
+# Shared cache: Redis if REDIS_URL is set, otherwise DatabaseCache (multi-worker safe)
+REDIS_URL = os.environ.get("REDIS_URL", "").strip()
+if REDIS_URL:
+    CACHES = {
+        "default": {
+            "BACKEND": "django.core.cache.backends.redis.RedisCache",
+            "LOCATION": REDIS_URL,
+        }
     }
-}
+elif os.environ.get("DJANGO_USE_LOCMEM_CACHE", "False").lower() in ("1", "true", "yes"):
+    CACHES = {
+        "default": {
+            "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+            "LOCATION": "su-attendance-cache",
+        }
+    }
+else:
+    CACHES = {
+        "default": {
+            "BACKEND": "django.core.cache.backends.db.DatabaseCache",
+            "LOCATION": "su_shared_cache",
+        }
+    }
 
 # Application definition
 INSTALLED_APPS = [

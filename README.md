@@ -310,16 +310,9 @@ This creates **180 Sharnbasva University CSE students (`SG23CSE001`–`SG23CSE18
 python manage.py runserver 0.0.0.0:8080
 ```
 
-Open **`http://localhost:8080`** and sign in at `/login/`:
+Open **`http://localhost:8080`** and sign in at `/login/` using the credentials configured via environment variables (`SEED_FACULTY_PASSWORD`, `SEED_ADMIN_PASSWORD`, `SEED_LECTURER_PASSWORD`).
 
-| Role | Access | Username | Password |
-| --- | --- | --- | --- |
-| Faculty / Superuser | Full Console + `/admin/` | `faculty` | `SU@Faculty2026` |
-| University Admin | Full Console + `/admin/` | `admin` | `SU@Admin2026` |
-| Lecturer (Staff) | Faculty Console only (no superuser) | `lecturer` | `SU@Lecturer2026` |
-| Students (`SG23CSE001`–`SG23CSE180`) | QR Check-In & `/my-attendance/` | *No password needed* | Classroom 4-digit PIN (e.g., `4826` on live demo) |
-
-> Change all demo passwords before live campus deployment (e.g., `python manage.py changepassword faculty`).
+> **Security note:** Never commit real passwords or `db.sqlite3` to version control. Always set passwords via environment variables or `python manage.py changepassword <username>`.
 
 ### Windows Firewall (For Campus Wi-Fi Scanning)
 
