@@ -287,6 +287,23 @@ def sync_static_qr_file(url: str) -> None:
     target.write_bytes(generate_qr_png_bytes(url))
 
 
+def user_owns_session(user, session: AttendanceSession) -> bool:
+    """Superusers may access all sessions; staff lecturers only their owned courses."""
+    if user.is_superuser:
+        return True
+    if session.course.faculty_id is None:
+        return False
+    return session.course.faculty_id == user.id
+
+
+def user_owns_course(user, course) -> bool:
+    if user.is_superuser:
+        return True
+    if course.faculty_id is None:
+        return False
+    return course.faculty_id == user.id
+
+
 def serialize_session_state(request, session: AttendanceSession) -> dict:
     session.refresh_token_if_needed()
     eligible_qs = list(session.course.eligible_students())

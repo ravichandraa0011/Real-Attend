@@ -580,16 +580,23 @@
   document.querySelectorAll("[data-bulk]").forEach((btn) => {
     btn.addEventListener("click", async () => {
       const action = btn.dataset.bulk;
+      let reason = "";
       if (action === "clear_all" && !confirm("Reset all attendance marks for this session?")) return;
+      if (action === "clear_flags") {
+        reason = prompt("Enter reason for resolving proxy flags (recorded in audit log):") || "";
+        if (!reason.trim()) return;
+      }
       const res = await fetch(`/api/sessions/${state.session_id}/bulk/`, {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-CSRFToken": SU.getCookie("csrftoken") },
-        body: JSON.stringify({ action }),
+        body: JSON.stringify({ action, reason }),
       });
       const data = await res.json();
       if (data.ok) {
         applyState(data.state);
         SU.toast("Roster updated.");
+      } else {
+        SU.toast(data.error || "Action failed.", "error");
       }
     });
   });

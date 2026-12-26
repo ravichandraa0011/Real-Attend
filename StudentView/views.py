@@ -274,7 +274,7 @@ def student_receipt(request, receipt_code):
         ),
         receipt_code=receipt_code,
     )
-    return render(
+    response = render(
         request,
         "StudentView/receipt.html",
         {
@@ -283,6 +283,8 @@ def student_receipt(request, receipt_code):
             "student": record.student,
         },
     )
+    response["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    return response
 
 
 def student_login_view(request):
@@ -346,8 +348,13 @@ def my_attendance(request):
             section=student.s_section,
         ).order_by("code")
         for c in courses:
-            held = AttendanceSession.objects.filter(course=c).count()
-            attended = AttendanceRecord.objects.filter(session__course=c, student=student).count()
+            held = AttendanceSession.objects.filter(course=c, is_deleted=False).count()
+            rec_qs = AttendanceRecord.objects.filter(
+                session__course=c, session__is_deleted=False, student=student
+            ).exclude(status=AttendanceRecord.STATUS_PENDING)
+            if not c.excused_counts_as_present:
+                rec_qs = rec_qs.exclude(status=AttendanceRecord.STATUS_EXCUSED)
+            attended = rec_qs.count()
             plan = attendance_recovery_plan(attended, held, settings.ATTENDANCE_MIN_THRESHOLD)
             total_held += held
             total_attended += attended
@@ -380,21 +387,34 @@ def qr_scanner_view(request):
 
 
 def submit_leave_view(request):
-    """Student Leave / On-Duty (OD) request portal."""
+    """Authenticated Student Leave / On-Duty (OD) request portal."""
+    if not request.user.is_authenticated:
+        return redirect_to_login(request.get_full_path(), "/student-login/")
+
     notice = ""
     error = ""
     if request.method == "POST":
-        usn = request.POST.get("usn", "").strip().upper()
+        if request.user.is_staff:
+            usn = request.POST.get("usn", "").strip().upper()
+            student = Student.objects.filter(s_roll=usn, is_active=True).first()
+        else:
+            student = getattr(request.user, "student_profile", None)
+            usn = student.s_roll if student else ""
+
         category = request.POST.get("category", "medical")
         leave_date = request.POST.get("leave_date") or str(timezone.localdate())
         reason = request.POST.get("reason", "").strip()[:400]
         session_id = request.POST.get("session_id", "").strip()
+        doc = request.FILES.get("supporting_document")
 
-        student = Student.objects.filter(s_roll=usn, is_active=True).first()
         if not student:
-            error = f"No active student found for USN {usn}."
+            error = f"No active student profile found for {usn or request.user.username}."
         elif not reason:
             error = "Please provide a short reason for your request."
+        elif category == "medical" and not doc:
+            error = "Medical leave requests require a supporting document upload (PDF/JPG/PNG)."
+        elif doc and doc.size > 5 * 1024 * 1024:
+            error = "Supporting document must be smaller than 5 MB."
         else:
             session_obj = AttendanceSession.objects.filter(id=session_id).first() if session_id else None
             LeaveRequest.objects.create(
@@ -403,10 +423,11 @@ def submit_leave_view(request):
                 leave_date=leave_date,
                 category=category,
                 reason=reason,
+                supporting_document=doc,
             )
             notice = f"Leave/OD request submitted for {student.s_roll}. Faculty will review it shortly."
 
-    recent_sessions = AttendanceSession.objects.select_related("course").order_by("-started_at")[:15]
+    recent_sessions = AttendanceSession.objects.select_related("course").filter(is_deleted=False).order_by("-started_at")[:15]
     return render(
         request,
         "StudentView/leave_submit.html",

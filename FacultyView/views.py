@@ -44,37 +44,25 @@ from .utils import (
     serialize_session_state,
     staff_required,
     sync_static_qr_file,
+    user_owns_course,
+    user_owns_session,
 )
 
 USN_PATTERN = re.compile(r"^[A-Z0-9][A-Z0-9_-]{2,23}$")
 
 
 def _get_active_or_latest_session(session_id=None):
+    qs = AttendanceSession.objects.select_related(
+        "course", "course__branch", "course__year", "course__section"
+    ).filter(is_deleted=False)
     if session_id:
-        return get_object_or_404(
-            AttendanceSession.objects.select_related(
-                "course", "course__branch", "course__year", "course__section"
-            ),
-            id=session_id,
-        )
-    active = (
-        AttendanceSession.objects.select_related(
-            "course", "course__branch", "course__year", "course__section"
-        )
-        .filter(is_active=True)
-        .first()
-    )
+        return get_object_or_404(qs, id=session_id)
+    active = qs.filter(is_active=True).first()
     if active:
         active.check_auto_expire()
         if active.is_active:
             return active
-    return (
-        AttendanceSession.objects.select_related(
-            "course", "course__branch", "course__year", "course__section"
-        )
-        .order_by("-started_at")
-        .first()
-    )
+    return qs.order_by("-started_at").first()
 
 
 # ---------------------------------------------------------------------------
@@ -162,8 +150,10 @@ def faculty_dashboard(request):
 @staff_required
 def projector_view(request, session_id):
     session = _get_active_or_latest_session(session_id)
+    if not user_owns_session(request.user, session):
+        return custom_403(request, None)
     state = serialize_session_state(request, session)
-    return render(
+    response = render(
         request,
         "FacultyView/projector.html",
         {
@@ -172,6 +162,8 @@ def projector_view(request, session_id):
             "state_json": json.dumps(state),
         },
     )
+    response["Cache-Control"] = "no-store"
+    return response
 
 
 @staff_required
@@ -183,6 +175,7 @@ def history_view(request):
         AttendanceSession.objects.select_related(
             "course", "course__branch", "course__year", "course__section"
         )
+        .filter(is_deleted=False)
         .annotate(
             records_count=Count("records", filter=~Q(records__status=AttendanceRecord.STATUS_PENDING)),
             flagged_total=Count("records", filter=Q(records__is_flagged=True)),
@@ -528,8 +521,10 @@ def _build_roster_context(request, error="", notice=""):
 @staff_required
 def session_report_view(request, session_id):
     session = _get_active_or_latest_session(session_id)
+    if not user_owns_session(request.user, session):
+        return custom_403(request, None)
     state = serialize_session_state(request, session)
-    return render(
+    response = render(
         request,
         "FacultyView/report.html",
         {
@@ -538,6 +533,8 @@ def session_report_view(request, session_id):
             "generated_at": timezone.now().strftime("%d %b %Y, %H:%M IST"),
         },
     )
+    response["Cache-Control"] = "no-store"
+    return response
 
 
 def add_manually(request):
@@ -635,6 +632,8 @@ def api_start_session(request):
     block_dup = str(payload.get("block_duplicate_device", "true")).lower() in ("true", "1", "yes", "on")
 
     course = get_object_or_404(Course, id=course_id)
+    if not user_owns_course(request.user, course):
+        return JsonResponse({"error": "You do not own this course."}, status=403)
 
     AttendanceSession.objects.filter(course=course, is_active=True).update(
         is_active=False, ended_at=timezone.now()
@@ -689,16 +688,26 @@ def api_health(request):
 @require_GET
 def api_session_state(request, session_id):
     session = _get_active_or_latest_session(session_id)
+    if not user_owns_session(request.user, session):
+        return JsonResponse({"error": "Forbidden: you do not own this session."}, status=403)
     payload = serialize_session_state(request, session)
-    body = json.dumps(payload, separators=(",", ":"))
-    etag = f'"{hashlib.md5(body.encode("utf-8")).hexdigest()}"'
+    # Hash only meaningful state fields (exclude per-second countdowns) so ETag returns 304
+    stable = {
+        k: v
+        for k, v in payload.items()
+        if k not in ("seconds_remaining", "seconds_until_expiry")
+    }
+    stable_json = json.dumps(stable, separators=(",", ":"), sort_keys=True)
+    etag = f'"{hashlib.md5(stable_json.encode("utf-8")).hexdigest()}"'
     if request.META.get("HTTP_IF_NONE_MATCH") == etag:
         response = HttpResponse(status=304)
         response["ETag"] = etag
+        response["Cache-Control"] = "no-store"
         return response
+    body = json.dumps(payload, separators=(",", ":"))
     response = HttpResponse(body, content_type="application/json")
     response["ETag"] = etag
-    response["Cache-Control"] = "no-cache"
+    response["Cache-Control"] = "no-store"
     return response
 
 
@@ -706,11 +715,15 @@ def api_session_state(request, session_id):
 @require_POST
 def api_extend_session(request, session_id):
     session = _get_active_or_latest_session(session_id)
+    if not user_owns_session(request.user, session):
+        return JsonResponse({"error": "Forbidden."}, status=403)
     if not session.is_active:
         return JsonResponse({"error": "Cannot extend a closed session."}, status=400)
+    before_exp = session.expires_at.isoformat() if session.expires_at else "none"
     base = session.expires_at if session.expires_at and session.expires_at > timezone.now() else timezone.now()
     session.expires_at = base + timedelta(minutes=15)
     session.save(update_fields=["expires_at"])
+    log_audit(request, "session.extend", session.course.code, f"before={before_exp} after={session.expires_at.isoformat()}")
     return JsonResponse({"ok": True, "state": serialize_session_state(request, session)})
 
 
@@ -718,6 +731,8 @@ def api_extend_session(request, session_id):
 @require_GET
 def api_session_qr(request, session_id):
     session = _get_active_or_latest_session(session_id)
+    if not user_owns_session(request.user, session):
+        return JsonResponse({"error": "Forbidden."}, status=403)
     session.refresh_token_if_needed()
     url = build_checkin_url(request, session)
     png_bytes = generate_qr_png_bytes(url, cache_token=session.qr_token)
@@ -730,9 +745,12 @@ def api_session_qr(request, session_id):
 @require_POST
 def api_rotate_qr(request, session_id):
     session = _get_active_or_latest_session(session_id)
+    if not user_owns_session(request.user, session):
+        return JsonResponse({"error": "Forbidden."}, status=403)
     if session.check_auto_expire() or not session.is_active:
         return JsonResponse({"error": "Session has already ended."}, status=400)
     session.refresh_token_if_needed(force=True)
+    log_audit(request, "qr.rotate", session.course.code, f"present={session.present_count}")
     return JsonResponse({"ok": True, "state": serialize_session_state(request, session)})
 
 
@@ -740,9 +758,12 @@ def api_rotate_qr(request, session_id):
 @require_POST
 def api_regenerate_pin(request, session_id):
     session = _get_active_or_latest_session(session_id)
+    if not user_owns_session(request.user, session):
+        return JsonResponse({"error": "Forbidden."}, status=403)
     if session.check_auto_expire() or not session.is_active:
         return JsonResponse({"error": "Session has already ended."}, status=400)
     session.regenerate_pin()
+    log_audit(request, "pin.regenerate", session.course.code, f"present={session.present_count}")
     return JsonResponse({"ok": True, "state": serialize_session_state(request, session)})
 
 
@@ -750,8 +771,12 @@ def api_regenerate_pin(request, session_id):
 @require_POST
 def api_end_session(request, session_id):
     session = _get_active_or_latest_session(session_id)
+    if not user_owns_session(request.user, session):
+        return JsonResponse({"error": "Forbidden."}, status=403)
+    before = session.present_count
     if session.is_active:
         session.end_session()
+    log_audit(request, "session.end", session.course.code, f"before={before} after={session.present_count}")
     return JsonResponse({"ok": True, "state": serialize_session_state(request, session)})
 
 
@@ -759,11 +784,27 @@ def api_end_session(request, session_id):
 @require_POST
 def api_reopen_session(request, session_id):
     session = _get_active_or_latest_session(session_id)
+    if not user_owns_session(request.user, session):
+        return JsonResponse({"error": "Forbidden."}, status=403)
+    try:
+        payload = json.loads(request.body.decode("utf-8")) if request.body else request.POST
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        payload = {}
+    reason = str(payload.get("reason", "")).strip()[:200]
+    if timezone.localdate(session.started_at) != timezone.localdate():
+        return JsonResponse(
+            {"error": "Sessions can only be reopened on the same calendar day they started."},
+            status=400,
+        )
+    if not reason:
+        return JsonResponse({"error": "A reason is required to reopen a closed session."}, status=400)
+    before = session.present_count
     session.is_active = True
     session.ended_at = None
     session.expires_at = timezone.now() + timedelta(minutes=50)
     session.save(update_fields=["is_active", "ended_at", "expires_at"])
     session.refresh_token_if_needed(force=True)
+    log_audit(request, "session.reopen", session.course.code, f"before={before} reason={reason}")
     return JsonResponse({"ok": True, "state": serialize_session_state(request, session)})
 
 
@@ -771,7 +812,15 @@ def api_reopen_session(request, session_id):
 @require_POST
 def api_delete_session(request, session_id):
     session = _get_active_or_latest_session(session_id)
-    session.delete()
+    if not user_owns_session(request.user, session):
+        return JsonResponse({"error": "Forbidden."}, status=403)
+    before = session.present_count
+    session.is_active = False
+    session.is_deleted = True
+    session.deleted_at = timezone.now()
+    session.deleted_by = request.user.username
+    session.save(update_fields=["is_active", "is_deleted", "deleted_at", "deleted_by"])
+    log_audit(request, "session.soft_delete", session.course.code, f"before={before} records_preserved=True")
     return JsonResponse({"ok": True})
 
 
@@ -779,6 +828,8 @@ def api_delete_session(request, session_id):
 @require_POST
 def api_toggle_student(request, session_id):
     session = _get_active_or_latest_session(session_id)
+    if not user_owns_session(request.user, session):
+        return JsonResponse({"error": "Forbidden."}, status=403)
     try:
         payload = json.loads(request.body.decode("utf-8"))
     except (json.JSONDecodeError, UnicodeDecodeError):
@@ -790,6 +841,7 @@ def api_toggle_student(request, session_id):
     if not student:
         return JsonResponse({"error": "Student does not belong to this course cohort."}, status=400)
 
+    before = session.present_count
     existing = AttendanceRecord.objects.filter(session=session, student=student).first()
     if desired == "confirm":
         if not existing:
@@ -832,6 +884,8 @@ def api_toggle_student(request, session_id):
         )
         action = "marked"
 
+    after = session.present_count
+    log_audit(request, f"record.{action}", f"{session.course.code}:{roll}", f"before={before} after={after}")
     return JsonResponse({"ok": True, "action": action, "state": serialize_session_state(request, session)})
 
 
@@ -922,8 +976,11 @@ def student_notice_view(request, s_roll):
     total_attended = 0
     threshold = settings.ATTENDANCE_MIN_THRESHOLD
     for c in courses:
-        held = AttendanceSession.objects.filter(course=c).count()
-        attended = AttendanceRecord.objects.filter(session__course=c, student=student).count()
+        held = AttendanceSession.objects.filter(course=c, is_deleted=False).count()
+        rec_qs = AttendanceRecord.objects.filter(session__course=c, session__is_deleted=False, student=student).exclude(status=AttendanceRecord.STATUS_PENDING)
+        if not c.excused_counts_as_present:
+            rec_qs = rec_qs.exclude(status=AttendanceRecord.STATUS_EXCUSED)
+        attended = rec_qs.count()
         plan = attendance_recovery_plan(attended, held, threshold)
         total_held += held
         total_attended += attended
@@ -1038,24 +1095,36 @@ self.addEventListener('fetch', (e) => {
 @staff_required
 @require_GET
 def api_backup_json(request):
-    """Superuser-only full JSON snapshot export for academic backup & audit."""
+    """Superuser-only full JSON snapshot export with optional PII redaction (?redact=1)."""
     if not request.user.is_superuser:
         return JsonResponse({"error": "Superuser access required for full backups."}, status=403)
+    redact = request.GET.get("redact", "").lower() in ("1", "true", "yes")
+    students = list(
+        Student.objects.values(
+            "s_roll", "s_fname", "s_lname", "email", "s_branch__code", "s_year__year", "s_section__section", "is_active"
+        )
+    )
+    if redact:
+        for st in students:
+            st["email"] = "[REDACTED]"
     snapshot = {
         "institution": settings.INSTITUTION_NAME,
         "exported_at": timezone.now().isoformat(),
         "exported_by": request.user.username,
+        "redacted": redact,
         "branches": list(Branch.objects.values("code", "name")),
-        "courses": list(Course.objects.values("code", "name", "faculty_name", "branch__code", "year__year", "section__section", "credits")),
-        "students": list(Student.objects.values("s_roll", "s_fname", "s_lname", "email", "s_branch__code", "s_year__year", "s_section__section", "is_active")),
-        "sessions": list(AttendanceSession.objects.values("id", "course__code", "room", "started_at", "expires_at", "ended_at", "is_active", "created_by")),
+        "courses": list(Course.objects.values("code", "name", "faculty_name", "branch__code", "year__year", "section__section", "credits", "excused_counts_as_present")),
+        "students": students,
+        "sessions": list(AttendanceSession.objects.values("id", "course__code", "room", "started_at", "expires_at", "ended_at", "is_active", "is_deleted", "created_by")),
         "records_count": AttendanceRecord.objects.count(),
     }
+    log_audit(request, "backup.download", "database", f"redact={redact} students={len(students)}")
     response = HttpResponse(
         json.dumps(snapshot, indent=2, default=str),
         content_type="application/json; charset=utf-8",
     )
     response["Content-Disposition"] = f'attachment; filename="SU_RealAttend_Backup_{timezone.now():%Y%m%d_%H%M}.json"'
+    response["Cache-Control"] = "no-store"
     return response
 
 
@@ -1063,12 +1132,16 @@ def api_backup_json(request):
 @require_POST
 def api_bulk_action(request, session_id):
     session = _get_active_or_latest_session(session_id)
+    if not user_owns_session(request.user, session):
+        return JsonResponse({"error": "Forbidden."}, status=403)
     try:
         payload = json.loads(request.body.decode("utf-8"))
     except (json.JSONDecodeError, UnicodeDecodeError):
         return JsonResponse({"error": "Invalid JSON body."}, status=400)
 
+    before = session.present_count
     action = payload.get("action")
+    reason = str(payload.get("reason", "")).strip()[:240]
     if action == "mark_all_present":
         existing_rolls = set(session.records.values_list("student_id", flat=True))
         to_create = [
@@ -1086,10 +1159,18 @@ def api_bulk_action(request, session_id):
     elif action == "clear_all":
         session.records.all().delete()
     elif action == "clear_flags":
-        session.records.filter(is_flagged=True).update(is_flagged=False, flag_reason="")
+        if not reason:
+            return JsonResponse({"error": "A reason is required to resolve flags (flags are append-only)."}, status=400)
+        # Preserve original flag_reason; record resolution metadata
+        session.records.filter(is_flagged=True).update(
+            flag_resolved_by=request.user.username,
+            flag_resolution_reason=reason,
+            flag_resolved_at=timezone.now(),
+        )
     else:
         return JsonResponse({"error": "Unknown bulk action."}, status=400)
 
+    log_audit(request, f"bulk.{action}", session.course.code, f"before={before} after={session.present_count} reason={reason}")
     return JsonResponse({"ok": True, "state": serialize_session_state(request, session)})
 
 
@@ -1097,6 +1178,9 @@ def api_bulk_action(request, session_id):
 @require_GET
 def api_export_csv(request, session_id):
     session = _get_active_or_latest_session(session_id)
+    if not user_owns_session(request.user, session):
+        return JsonResponse({"error": "Forbidden."}, status=403)
+    log_audit(request, "export.csv", session.course.code, f"present={session.present_count}")
     state = serialize_session_state(request, session)
 
     filename = f"SU_Attendance_{session.course.code}_{session.started_at:%Y%m%d_%H%M}.csv"

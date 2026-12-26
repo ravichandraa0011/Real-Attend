@@ -100,10 +100,18 @@ class Course(models.Model):
     code = models.CharField(max_length=20, unique=True)
     name = models.CharField(max_length=140)
     faculty_name = models.CharField(max_length=100, default="Faculty")
+    faculty = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="owned_courses",
+    )
     branch = models.ForeignKey(Branch, on_delete=models.CASCADE, related_name="courses")
     year = models.ForeignKey(Year, on_delete=models.CASCADE, related_name="courses")
     section = models.ForeignKey(Section, on_delete=models.CASCADE, related_name="courses")
     credits = models.PositiveSmallIntegerField(default=3)
+    excused_counts_as_present = models.BooleanField(default=True)
 
     class Meta:
         ordering = ["code"]
@@ -163,6 +171,9 @@ class AttendanceSession(models.Model):
     longitude = models.FloatField(null=True, blank=True)
     geofence_radius_m = models.PositiveIntegerField(default=100)
     enforce_geofence = models.BooleanField(default=False)  # False = flag, True = block
+    is_deleted = models.BooleanField(default=False, db_index=True)
+    deleted_at = models.DateTimeField(null=True, blank=True)
+    deleted_by = models.CharField(max_length=80, blank=True, default="")
     notes = models.CharField(max_length=240, blank=True, default="")
 
     class Meta:
@@ -316,6 +327,9 @@ class AttendanceRecord(models.Model):
     cookie_hash = models.CharField(max_length=64, blank=True, default="", db_index=True)
     is_flagged = models.BooleanField(default=False, db_index=True)
     flag_reason = models.CharField(max_length=180, blank=True, default="")
+    flag_resolved_by = models.CharField(max_length=80, blank=True, default="")
+    flag_resolution_reason = models.CharField(max_length=240, blank=True, default="")
+    flag_resolved_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         unique_together = ("session", "student")
@@ -348,6 +362,7 @@ class LeaveRequest(models.Model):
     leave_date = models.DateField(default=timezone.localdate)
     category = models.CharField(max_length=20, choices=CATEGORY_CHOICES, default="medical")
     reason = models.CharField(max_length=400)
+    supporting_document = models.FileField(upload_to="leave_docs/", null=True, blank=True)
     status = models.CharField(max_length=16, choices=STATUS_CHOICES, default=STATUS_PENDING, db_index=True)
     reviewed_by = models.CharField(max_length=80, blank=True, default="")
     review_note = models.CharField(max_length=240, blank=True, default="")
@@ -361,6 +376,14 @@ class LeaveRequest(models.Model):
         return f"{self.student.s_roll} — {self.category} ({self.status})"
 
 
+class ImmutableAuditQuerySet(models.QuerySet):
+    def delete(self):
+        raise PermissionError("AuditLog entries are immutable and cannot be deleted.")
+
+    def update(self, **kwargs):
+        raise PermissionError("AuditLog entries are immutable and cannot be modified.")
+
+
 class AuditLog(models.Model):
     actor = models.CharField(max_length=80, db_index=True)
     action = models.CharField(max_length=60, db_index=True)
@@ -369,8 +392,18 @@ class AuditLog(models.Model):
     ip_address = models.GenericIPAddressField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
 
+    objects = ImmutableAuditQuerySet.as_manager()
+
     class Meta:
         ordering = ["-created_at"]
+
+    def save(self, *args, **kwargs):
+        if self.pk and AuditLog.objects.filter(pk=self.pk).exists():
+            raise PermissionError("AuditLog entries are append-only and cannot be modified.")
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise PermissionError("AuditLog entries are immutable and cannot be deleted.")
 
     def __str__(self) -> str:
         return f"[{self.created_at:%Y-%m-%d %H:%M}] {self.actor}: {self.action} ({self.target})"

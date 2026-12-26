@@ -37,17 +37,23 @@
         <p class="sub">Approved requests linked to a session automatically grant excused OD/Leave attendance.</p>
         {% if notice %}<div class="alert-ok">{{ notice }}</div>{% endif %}
         {% if error %}<div class="alert-err">{{ error }}</div>{% endif %}
-        <form method="POST">
+        <form method="POST" enctype="multipart/form-data">
           {% csrf_token %}
-          <div class="field">
-            <label for="usn">Your USN</label>
-            <input type="text" id="usn" name="usn" placeholder="e.g., SG23CSE001" style="text-transform:uppercase;" required />
-          </div>
+          {% if request.user.is_staff %}
+            <div class="field">
+              <label for="usn">Student USN</label>
+              <input type="text" id="usn" name="usn" placeholder="e.g., SG23CSE001" style="text-transform:uppercase;" required />
+            </div>
+          {% endif %}
           <div class="field">
             <label for="category">Category</label>
             <select id="category" name="category">
               {% for val, label in categories %}<option value="{{ val }}">{{ label }}</option>{% endfor %}
             </select>
+          </div>
+          <div class="field">
+            <label for="supporting_document">Supporting Document (required for Medical, max 5 MB)</label>
+            <input type="file" id="supporting_document" name="supporting_document" accept=".pdf,.jpg,.jpeg,.png" />
           </div>
           <div class="field">
             <label for="leave_date">Date</label>
