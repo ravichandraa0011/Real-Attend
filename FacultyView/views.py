@@ -1,14 +1,19 @@
 import csv
+import io
 import json
+import re
 from collections import defaultdict
+from datetime import timedelta
 
 from django.conf import settings
+from django.contrib.auth import authenticate, login, logout
 from django.db import IntegrityError
 from django.db.models import Count
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_GET, require_POST
 
 from .models import (
@@ -22,11 +27,16 @@ from .models import (
     generate_pin,
 )
 from .utils import (
+    api_staff_required,
     build_checkin_url,
+    csv_safe,
     generate_qr_png_bytes,
     serialize_session_state,
+    staff_required,
     sync_static_qr_file,
 )
+
+USN_PATTERN = re.compile(r"^[A-Z0-9][A-Z0-9_-]{2,23}$")
 
 
 def _get_active_or_latest_session(session_id=None):
@@ -45,7 +55,9 @@ def _get_active_or_latest_session(session_id=None):
         .first()
     )
     if active:
-        return active
+        active.check_auto_expire()
+        if active.is_active:
+            return active
     return (
         AttendanceSession.objects.select_related(
             "course", "course__branch", "course__year", "course__section"
@@ -55,11 +67,53 @@ def _get_active_or_latest_session(session_id=None):
     )
 
 
+# ---------------------------------------------------------------------------
+# Authentication Views
+# ---------------------------------------------------------------------------
+
+
+def login_view(request):
+    if request.user.is_authenticated and request.user.is_staff:
+        return redirect("faculty_view")
+
+    error = ""
+    next_url = request.GET.get("next") or request.POST.get("next") or ""
+
+    if request.method == "POST":
+        username = request.POST.get("username", "").strip()
+        password = request.POST.get("password", "")
+        user = authenticate(request, username=username, password=password)
+        if user is not None and user.is_active and user.is_staff:
+            login(request, user)
+            if next_url and url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}):
+                return redirect(next_url)
+            return redirect("faculty_view")
+        error = "Invalid faculty credentials. Please verify your username and password."
+
+    return render(
+        request,
+        "FacultyView/login.html",
+        {"error": error, "next": next_url},
+    )
+
+
+@require_POST
+def logout_view(request):
+    logout(request)
+    return redirect("login")
+
+
+# ---------------------------------------------------------------------------
+# Faculty Pages (Protected)
+# ---------------------------------------------------------------------------
+
+
+@staff_required
 def faculty_dashboard(request):
     session_param = request.GET.get("session")
     session = _get_active_or_latest_session(session_param) if session_param else _get_active_or_latest_session()
     courses = Course.objects.select_related("branch", "year", "section").all()
-    recent_sessions = AttendanceSession.objects.select_related("course").order_by("-started_at")[:6]
+    recent_sessions = AttendanceSession.objects.select_related("course").order_by("-started_at")[:8]
 
     state = None
     if session:
@@ -81,11 +135,11 @@ def faculty_dashboard(request):
             "recent_sessions": recent_sessions,
             "total_students": Student.objects.filter(is_active=True).count(),
             "total_sessions": AttendanceSession.objects.count(),
-            "active_sessions_count": AttendanceSession.objects.filter(is_active=True).count(),
         },
     )
 
 
+@staff_required
 def projector_view(request, session_id):
     session = _get_active_or_latest_session(session_id)
     state = serialize_session_state(request, session)
@@ -100,21 +154,29 @@ def projector_view(request, session_id):
     )
 
 
+@staff_required
 def history_view(request):
-    sessions = list(
+    course_filter = request.GET.get("course", "").strip()
+    courses = Course.objects.select_related("branch", "year", "section").all()
+
+    sessions_qs = (
         AttendanceSession.objects.select_related(
             "course", "course__branch", "course__year", "course__section"
         )
         .annotate(records_count=Count("records"))
         .order_by("-started_at")
     )
+    if course_filter:
+        sessions_qs = sessions_qs.filter(course__code=course_filter)
 
+    sessions = list(sessions_qs)
     session_rows = []
     trend_points = []
     total_pct_sum = 0.0
     total_flagged = 0
 
     for s in sessions:
+        s.check_auto_expire()
         eligible = s.total_eligible
         pct = round((s.records_count / eligible) * 100, 1) if eligible else 0.0
         flagged = s.flagged_count
@@ -133,12 +195,11 @@ def history_view(request):
 
     avg_rate = round(total_pct_sum / len(session_rows), 1) if session_rows else 0.0
 
-    # Chronological order for chart (latest 10 sessions)
     for row in reversed(session_rows[:10]):
         s = row["session"]
         trend_points.append(
             {
-                "label": f"{s.course.code}",
+                "label": s.course.code,
                 "date": s.started_at.strftime("%d %b"),
                 "percentage": row["percentage"],
                 "present": row["present"],
@@ -152,6 +213,8 @@ def history_view(request):
         {
             "active_nav": "history",
             "session_rows": session_rows,
+            "courses": courses,
+            "course_filter": course_filter,
             "avg_rate": avg_rate,
             "total_sessions": len(session_rows),
             "total_flagged": total_flagged,
@@ -160,55 +223,128 @@ def history_view(request):
     )
 
 
+@staff_required
 def roster_view(request):
+    error = ""
+    notice = request.GET.get("notice", "")[:120]
+
     if request.method == "POST":
         action = request.POST.get("action")
+
         if action == "add_student":
             roll = request.POST.get("s_roll", "").strip().upper()
-            fname = request.POST.get("s_fname", "").strip()
-            lname = request.POST.get("s_lname", "").strip()
-            email = request.POST.get("email", "").strip()
+            fname = request.POST.get("s_fname", "").strip()[:40]
+            lname = request.POST.get("s_lname", "").strip()[:40]
+            email = request.POST.get("email", "").strip()[:120]
             branch_id = request.POST.get("branch_id")
             year_id = request.POST.get("year_id")
             section_id = request.POST.get("section_id")
 
-            if not (roll and fname and branch_id and year_id and section_id):
-                return render(
-                    request,
-                    "FacultyView/roster.html",
-                    _build_roster_context(request, error="Please fill all required student fields."),
-                )
-            try:
-                Student.objects.create(
-                    s_roll=roll,
-                    s_fname=fname,
-                    s_lname=lname,
-                    email=email or f"{roll.lower()}@sharnbasvauniversity.edu.in",
-                    s_branch_id=branch_id,
-                    s_year_id=year_id,
-                    s_section_id=section_id,
-                )
-                return redirect(f"{reverse('roster_view')}?notice=Added+{roll}")
-            except IntegrityError:
-                return render(
-                    request,
-                    "FacultyView/roster.html",
-                    _build_roster_context(request, error=f"A student with USN {roll} already exists."),
-                )
+            if not USN_PATTERN.match(roll):
+                error = "Invalid USN format. Use 3–24 uppercase letters/numbers (e.g., 3SU22CS019)."
+            elif not (fname and branch_id and year_id and section_id):
+                error = "Please fill all required student fields."
+            else:
+                try:
+                    Student.objects.create(
+                        s_roll=roll,
+                        s_fname=fname,
+                        s_lname=lname,
+                        email=email or f"{roll.lower()}@sharnbasvauniversity.edu.in",
+                        s_branch_id=branch_id,
+                        s_year_id=year_id,
+                        s_section_id=section_id,
+                    )
+                    return redirect(f"{reverse('roster_view')}?notice=Added+{roll}")
+                except (IntegrityError, ValueError):
+                    error = f"A student with USN {roll} already exists or invalid cohort selected."
+
+        elif action == "edit_student":
+            roll = request.POST.get("s_roll", "").strip().upper()
+            student = Student.objects.filter(s_roll=roll).first()
+            if not student:
+                error = "Student record not found."
+            else:
+                fname = request.POST.get("s_fname", "").strip()[:40]
+                if not fname:
+                    error = "First name is required."
+                else:
+                    student.s_fname = fname
+                    student.s_lname = request.POST.get("s_lname", "").strip()[:40]
+                    student.email = request.POST.get("email", "").strip()[:120]
+                    student.s_branch_id = request.POST.get("branch_id") or student.s_branch_id
+                    student.s_year_id = request.POST.get("year_id") or student.s_year_id
+                    student.s_section_id = request.POST.get("section_id") or student.s_section_id
+                    student.save()
+                    return redirect(f"{reverse('roster_view')}?notice=Updated+{roll}")
 
         elif action == "delete_student":
-            roll = request.POST.get("s_roll", "")
-            Student.objects.filter(s_roll=roll).delete()
-            return redirect(f"{reverse('roster_view')}?notice=Removed+{roll}")
+            roll = request.POST.get("s_roll", "").strip().upper()
+            deleted, _ = Student.objects.filter(s_roll=roll).delete()
+            if deleted:
+                return redirect(f"{reverse('roster_view')}?notice=Removed+{roll}")
+            error = "Student not found."
+
+        elif action == "import_csv":
+            upload = request.FILES.get("csv_file")
+            if not upload:
+                error = "Please choose a CSV file to upload."
+            elif upload.size > 2 * 1024 * 1024:
+                error = "CSV file must be smaller than 2 MB."
+            else:
+                try:
+                    decoded = upload.read().decode("utf-8-sig")
+                    reader = csv.DictReader(io.StringIO(decoded))
+                    required_cols = {"usn", "first_name", "branch", "year", "section"}
+                    headers = {h.strip().lower() for h in (reader.fieldnames or [])}
+                    if not required_cols.issubset(headers):
+                        error = "CSV must contain headers: usn, first_name, last_name, email, branch, year, section."
+                    else:
+                        branches_map = {b.code.upper(): b for b in Branch.objects.all()}
+                        years_map = {str(y.year): y for y in Year.objects.all()}
+                        sections_map = {s.section.upper(): s for s in Section.objects.all()}
+                        imported = 0
+                        skipped = 0
+                        for row in reader:
+                            norm = {k.strip().lower(): (v or "").strip() for k, v in row.items() if k}
+                            roll = norm.get("usn", "").upper()
+                            fname = norm.get("first_name", "")[:40]
+                            lname = norm.get("last_name", "")[:40]
+                            email = norm.get("email", "")[:120]
+                            branch = branches_map.get(norm.get("branch", "").upper())
+                            year = years_map.get(norm.get("year", ""))
+                            section = sections_map.get(norm.get("section", "").upper())
+                            if not (USN_PATTERN.match(roll) and fname and branch and year and section):
+                                skipped += 1
+                                continue
+                            Student.objects.update_or_create(
+                                s_roll=roll,
+                                defaults={
+                                    "s_fname": fname,
+                                    "s_lname": lname,
+                                    "email": email or f"{roll.lower()}@sharnbasvauniversity.edu.in",
+                                    "s_branch": branch,
+                                    "s_year": year,
+                                    "s_section": section,
+                                    "is_active": True,
+                                },
+                            )
+                            imported += 1
+                        return redirect(f"{reverse('roster_view')}?notice=Imported+{imported}+students+({skipped}+skipped)")
+                except (UnicodeDecodeError, csv.Error):
+                    error = "Could not read CSV file. Ensure it is UTF-8 encoded."
 
         elif action == "add_course":
-            code = request.POST.get("code", "").strip().upper()
-            name = request.POST.get("name", "").strip()
-            faculty_name = request.POST.get("faculty_name", "").strip() or "Faculty"
+            code = request.POST.get("code", "").strip().upper()[:20]
+            name = request.POST.get("name", "").strip()[:140]
+            faculty_name = request.POST.get("faculty_name", "").strip()[:100] or "Faculty"
             branch_id = request.POST.get("branch_id")
             year_id = request.POST.get("year_id")
             section_id = request.POST.get("section_id")
-            credits = request.POST.get("credits", "3")
+            try:
+                credits = max(1, min(6, int(request.POST.get("credits", "3"))))
+            except ValueError:
+                credits = 3
             if code and name and branch_id and year_id and section_id:
                 try:
                     Course.objects.create(
@@ -218,21 +354,36 @@ def roster_view(request):
                         branch_id=branch_id,
                         year_id=year_id,
                         section_id=section_id,
-                        credits=int(credits),
+                        credits=credits,
                     )
                     return redirect(f"{reverse('roster_view')}?notice=Course+{code}+created")
                 except (IntegrityError, ValueError):
-                    return render(
-                        request,
-                        "FacultyView/roster.html",
-                        _build_roster_context(request, error=f"Could not create course {code}."),
-                    )
+                    error = f"Could not create course {code}. Code may already exist."
+            else:
+                error = "Please fill all required course fields."
+
+        elif action == "delete_course":
+            cid = request.POST.get("course_id")
+            Course.objects.filter(id=cid).delete()
+            return redirect(f"{reverse('roster_view')}?notice=Course+removed")
 
     return render(
         request,
         "FacultyView/roster.html",
-        _build_roster_context(request, notice=request.GET.get("notice", "")),
+        _build_roster_context(request, error=error, notice=notice),
     )
+
+
+@staff_required
+@require_GET
+def download_sample_csv(request):
+    response = HttpResponse(content_type="text/csv; charset=utf-8")
+    response["Content-Disposition"] = 'attachment; filename="SU_Student_Import_Sample.csv"'
+    writer = csv.writer(response)
+    writer.writerow(["usn", "first_name", "last_name", "email", "branch", "year", "section"])
+    writer.writerow(["3SU22CS019", "Vinayak", "Kulkarni", "3su22cs019@sharnbasvauniversity.edu.in", "CSE", "3", "A"])
+    writer.writerow(["3SU22CS020", "Spoorthi", "Patil", "3su22cs020@sharnbasvauniversity.edu.in", "CSE", "3", "A"])
+    return response
 
 
 def _build_roster_context(request, error="", notice=""):
@@ -247,7 +398,6 @@ def _build_roster_context(request, error="", notice=""):
 
     students = list(students_qs.order_by("s_roll"))
 
-    # Compute real overall attendance % per student across sessions for their cohort
     sessions_by_cohort = defaultdict(int)
     for s in AttendanceSession.objects.select_related("course"):
         key = (s.course.branch_id, s.course.year_id, s.course.section_id)
@@ -294,6 +444,7 @@ def _build_roster_context(request, error="", notice=""):
     }
 
 
+@staff_required
 def session_report_view(request, session_id):
     session = _get_active_or_latest_session(session_id)
     state = serialize_session_state(request, session)
@@ -311,7 +462,7 @@ def session_report_view(request, session_id):
 def add_manually(request):
     """Legacy route: seamlessly redirect students to the active QR check-in page."""
     active = AttendanceSession.objects.filter(is_active=True).first()
-    if active:
+    if active and not active.check_auto_expire():
         return redirect("student_checkin", token=active.qr_token)
     return render(
         request,
@@ -325,34 +476,94 @@ def add_manually(request):
 
 
 # ---------------------------------------------------------------------------
-# JSON & Media API Endpoints
+# Branded Error Handlers
 # ---------------------------------------------------------------------------
 
 
+def custom_404(request, exception):
+    return render(
+        request,
+        "StudentView/status.html",
+        {
+            "status_type": "error",
+            "title": "Page not found (404)",
+            "message": "The requested page or attendance link does not exist. Verify the URL or return to the portal home.",
+        },
+        status=404,
+    )
+
+
+def custom_403(request, exception):
+    return render(
+        request,
+        "StudentView/status.html",
+        {
+            "status_type": "error",
+            "title": "Access denied (403)",
+            "message": "Faculty credentials are required to view this resource.",
+        },
+        status=403,
+    )
+
+
+def custom_500(request):
+    return render(
+        request,
+        "StudentView/status.html",
+        {
+            "status_type": "error",
+            "title": "Unexpected server error",
+            "message": "Something went wrong while processing your request. Please try again in a moment.",
+        },
+        status=500,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Protected JSON & Media API Endpoints
+# ---------------------------------------------------------------------------
+
+
+@api_staff_required
 @require_POST
 def api_start_session(request):
     try:
         payload = json.loads(request.body.decode("utf-8")) if request.body else request.POST
-    except json.JSONDecodeError:
+    except (json.JSONDecodeError, UnicodeDecodeError):
         return JsonResponse({"error": "Invalid JSON body."}, status=400)
 
     course_id = payload.get("course_id")
-    room = str(payload.get("room", "LH-101")).strip() or "LH-101"
-    rotate_sec = int(payload.get("rotate_interval_sec", 20))
+    room = str(payload.get("room", "LH-101")).strip()[:40] or "LH-101"
+    notes = str(payload.get("notes", "")).strip()[:240]
+
+    try:
+        rotate_sec = int(payload.get("rotate_interval_sec", 20))
+    except (ValueError, TypeError):
+        rotate_sec = 20
+
+    try:
+        duration_min = int(payload.get("duration_minutes", 50))
+    except (ValueError, TypeError):
+        duration_min = 50
+
     require_pin = str(payload.get("require_pin", "true")).lower() in ("true", "1", "yes", "on")
     block_dup = str(payload.get("block_duplicate_device", "false")).lower() in ("true", "1", "yes", "on")
-    notes = str(payload.get("notes", "")).strip()
 
     course = get_object_or_404(Course, id=course_id)
 
-    # Optionally pause/end other active sessions for the same course
     AttendanceSession.objects.filter(course=course, is_active=True).update(
         is_active=False, ended_at=timezone.now()
     )
 
+    expires_at = None
+    if duration_min in (10, 20, 50, 90):
+        expires_at = timezone.now() + timedelta(minutes=duration_min)
+
     session = AttendanceSession.objects.create(
         course=course,
         room=room,
+        expires_at=expires_at,
+        created_by=request.user.username,
         rotate_interval_sec=rotate_sec if rotate_sec in (0, 15, 20, 30, 60) else 20,
         require_pin=require_pin,
         pin_code=generate_pin(),
@@ -362,12 +573,14 @@ def api_start_session(request):
     return JsonResponse({"ok": True, "state": serialize_session_state(request, session)})
 
 
+@api_staff_required
 @require_GET
 def api_session_state(request, session_id):
     session = _get_active_or_latest_session(session_id)
     return JsonResponse(serialize_session_state(request, session))
 
 
+@api_staff_required
 @require_GET
 def api_session_qr(request, session_id):
     session = _get_active_or_latest_session(session_id)
@@ -379,15 +592,27 @@ def api_session_qr(request, session_id):
     return response
 
 
+@api_staff_required
 @require_POST
 def api_rotate_qr(request, session_id):
     session = _get_active_or_latest_session(session_id)
-    if not session.is_active:
+    if session.check_auto_expire() or not session.is_active:
         return JsonResponse({"error": "Session has already ended."}, status=400)
     session.refresh_token_if_needed(force=True)
     return JsonResponse({"ok": True, "state": serialize_session_state(request, session)})
 
 
+@api_staff_required
+@require_POST
+def api_regenerate_pin(request, session_id):
+    session = _get_active_or_latest_session(session_id)
+    if session.check_auto_expire() or not session.is_active:
+        return JsonResponse({"error": "Session has already ended."}, status=400)
+    session.regenerate_pin()
+    return JsonResponse({"ok": True, "state": serialize_session_state(request, session)})
+
+
+@api_staff_required
 @require_POST
 def api_end_session(request, session_id):
     session = _get_active_or_latest_session(session_id)
@@ -396,16 +621,19 @@ def api_end_session(request, session_id):
     return JsonResponse({"ok": True, "state": serialize_session_state(request, session)})
 
 
+@api_staff_required
 @require_POST
 def api_reopen_session(request, session_id):
     session = _get_active_or_latest_session(session_id)
     session.is_active = True
     session.ended_at = None
-    session.save(update_fields=["is_active", "ended_at"])
+    session.expires_at = timezone.now() + timedelta(minutes=50)
+    session.save(update_fields=["is_active", "ended_at", "expires_at"])
     session.refresh_token_if_needed(force=True)
     return JsonResponse({"ok": True, "state": serialize_session_state(request, session)})
 
 
+@api_staff_required
 @require_POST
 def api_delete_session(request, session_id):
     session = _get_active_or_latest_session(session_id)
@@ -413,18 +641,21 @@ def api_delete_session(request, session_id):
     return JsonResponse({"ok": True})
 
 
+@api_staff_required
 @require_POST
 def api_toggle_student(request, session_id):
     session = _get_active_or_latest_session(session_id)
     try:
         payload = json.loads(request.body.decode("utf-8"))
-    except json.JSONDecodeError:
+    except (json.JSONDecodeError, UnicodeDecodeError):
         return JsonResponse({"error": "Invalid JSON body."}, status=400)
 
-    roll = str(payload.get("roll", "")).strip()
-    student = get_object_or_404(Student, s_roll=roll)
-    existing = AttendanceRecord.objects.filter(session=session, student=student).first()
+    roll = str(payload.get("roll", "")).strip().upper()
+    student = session.course.eligible_students().filter(s_roll=roll).first()
+    if not student:
+        return JsonResponse({"error": "Student does not belong to this course cohort."}, status=400)
 
+    existing = AttendanceRecord.objects.filter(session=session, student=student).first()
     if existing:
         existing.delete()
         action = "removed"
@@ -434,6 +665,7 @@ def api_toggle_student(request, session_id):
             student=student,
             method=AttendanceRecord.METHOD_MANUAL,
             status=AttendanceRecord.STATUS_PRESENT,
+            marked_by=request.user.username,
             ip_address="faculty-console",
         )
         action = "marked"
@@ -441,12 +673,13 @@ def api_toggle_student(request, session_id):
     return JsonResponse({"ok": True, "action": action, "state": serialize_session_state(request, session)})
 
 
+@api_staff_required
 @require_POST
 def api_bulk_action(request, session_id):
     session = _get_active_or_latest_session(session_id)
     try:
         payload = json.loads(request.body.decode("utf-8"))
-    except json.JSONDecodeError:
+    except (json.JSONDecodeError, UnicodeDecodeError):
         return JsonResponse({"error": "Invalid JSON body."}, status=400)
 
     action = payload.get("action")
@@ -458,6 +691,7 @@ def api_bulk_action(request, session_id):
                 student=st,
                 method=AttendanceRecord.METHOD_MANUAL,
                 status=AttendanceRecord.STATUS_PRESENT,
+                marked_by=request.user.username,
             )
             for st in session.course.eligible_students()
             if st.s_roll not in existing_rolls
@@ -473,6 +707,7 @@ def api_bulk_action(request, session_id):
     return JsonResponse({"ok": True, "state": serialize_session_state(request, session)})
 
 
+@api_staff_required
 @require_GET
 def api_export_csv(request, session_id):
     session = _get_active_or_latest_session(session_id)
@@ -481,32 +716,33 @@ def api_export_csv(request, session_id):
     filename = f"SU_Attendance_{session.course.code}_{session.started_at:%Y%m%d_%H%M}.csv"
     response = HttpResponse(content_type="text/csv; charset=utf-8")
     response["Content-Disposition"] = f'attachment; filename="{filename}"'
-    response.write("\ufeff")  # UTF-8 BOM for clean Excel opening
+    response.write("\ufeff")
 
     writer = csv.writer(response)
-    writer.writerow([f"{settings.INSTITUTION_NAME}, {settings.INSTITUTION_LOCATION}"])
+    writer.writerow([csv_safe(f"{settings.INSTITUTION_NAME}, {settings.INSTITUTION_LOCATION}")])
     writer.writerow(["Official Attendance Sheet"])
     writer.writerow([])
-    writer.writerow(["Course Code", session.course.code, "Course Name", session.course.name])
-    writer.writerow(["Faculty", session.course.faculty_name, "Room", session.room])
+    writer.writerow(["Course Code", csv_safe(session.course.code), "Course Name", csv_safe(session.course.name)])
+    writer.writerow(["Faculty", csv_safe(session.course.faculty_name), "Room", csv_safe(session.room)])
     writer.writerow(["Session Date", session.started_at.strftime("%d %b %Y, %H:%M"), "Status", "Active" if session.is_active else "Closed"])
     writer.writerow(["Present", state["present_count"], "Absent", state["absent_count"], "Attendance %", f"{state['percentage']}%"])
     writer.writerow([])
-    writer.writerow(["USN", "Student Name", "Branch", "Year", "Section", "Status", "Marked At", "Method", "Proxy Flag", "Notes"])
+    writer.writerow(["USN", "Student Name", "Branch", "Year", "Section", "Status", "Marked At", "Method", "Marked By", "Proxy Flag", "Notes"])
 
     for row in state["roster"]:
         writer.writerow(
             [
-                row["roll"],
-                row["name"],
-                row["branch"],
+                csv_safe(row["roll"]),
+                csv_safe(row["name"]),
+                csv_safe(row["branch"]),
                 row["year"],
-                row["section"],
+                csv_safe(row["section"]),
                 row["status"].title(),
                 row["marked_at"] or "-",
                 (row["method"] or "-").upper(),
+                csv_safe(row["marked_by"] or "-"),
                 "FLAGGED" if row["is_flagged"] else "OK",
-                row["flag_reason"],
+                csv_safe(row["flag_reason"]),
             ]
         )
 

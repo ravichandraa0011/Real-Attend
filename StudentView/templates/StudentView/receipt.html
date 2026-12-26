@@ -102,9 +102,12 @@
         <div class="row"><span>Room</span><strong>{{ session.room }}</strong></div>
         <div class="row"><span>Status</span><strong>{{ record.status|title }}</strong></div>
         <div class="row"><span>Timestamp</span><strong class="mono">{{ record.marked_at|date:"d M Y, H:i:s" }}</strong></div>
-        <div class="row"><span>Receipt ID</span><strong class="mono">SU-{{ record.id|stringformat:"06d" }}</strong></div>
+        <div class="row"><span>Receipt ID</span><strong class="mono">SU-{{ record.receipt_code|slice:":8"|upper }}</strong></div>
 
         <div class="receipt-note">Saved to the official session register. You may safely close this tab.</div>
+        <div style="text-align:center; margin-top:14px;">
+          <a href="{% url 'my_attendance' %}?usn={{ student.s_roll }}" style="color:#134074; font-size:13px; font-weight:700; text-decoration:none;">View my overall attendance &rarr;</a>
+        </div>
       </div>
     </article>
     <p class="receipt-foot">&copy; 2026 {{ institution_name }}</p>

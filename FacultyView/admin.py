@@ -39,13 +39,14 @@ class CourseAdmin(admin.ModelAdmin):
 
 @admin.register(AttendanceSession)
 class AttendanceSessionAdmin(admin.ModelAdmin):
-    list_display = ("course", "room", "started_at", "is_active", "present_count", "require_pin")
+    list_display = ("course", "room", "started_at", "expires_at", "is_active", "present_count", "require_pin", "created_by")
     list_filter = ("is_active", "course__branch", "require_pin")
     readonly_fields = ("id", "qr_token", "previous_qr_token", "token_rotated_at")
 
 
 @admin.register(AttendanceRecord)
 class AttendanceRecordAdmin(admin.ModelAdmin):
-    list_display = ("student", "session", "marked_at", "method", "status", "is_flagged")
+    list_display = ("student", "session", "marked_at", "method", "status", "marked_by", "is_flagged")
     list_filter = ("method", "status", "is_flagged", "session__course")
     search_fields = ("student__s_roll", "student__s_fname", "student__s_lname")
+    readonly_fields = ("receipt_code",)

@@ -9,6 +9,7 @@
       <p class="page-subtitle">Manage enrolled students, courses, and monitor attendance shortage alerts (&lt;{{ attendance_min_threshold }}%).</p>
     </div>
     <div class="header-actions">
+      <button type="button" class="btn btn-outline" id="openImportModal">Import CSV</button>
       <button type="button" class="btn btn-outline" id="openCourseModal">+ Add Course</button>
       <button type="button" class="btn btn-gold" id="openStudentModal">+ Add Student</button>
     </div>
@@ -147,6 +148,36 @@
     </div>
   </section>
 
+  <!-- Import CSV Modal -->
+  <div class="modal-backdrop" id="importModal" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>Bulk Import Students (CSV)</h2>
+        <button type="button" class="btn btn-outline btn-icon" data-close="importModal">&times;</button>
+      </div>
+      <form method="POST" enctype="multipart/form-data">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="import_csv" />
+        <div class="modal-body">
+          <p style="margin:0; font-size:13.5px; color:#5B6B7F;">
+            Upload a UTF-8 CSV with headers: <span class="mono">usn, first_name, last_name, email, branch, year, section</span>.
+          </p>
+          <div>
+            <a href="{% url 'download_sample_csv' %}" class="btn btn-outline btn-sm">Download Sample CSV</a>
+          </div>
+          <div class="field">
+            <label for="csvFile">Choose CSV file (max 2 MB)</label>
+            <input type="file" id="csvFile" name="csv_file" accept=".csv,text/csv" required />
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close="importModal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Import Students</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Add Student Modal -->
   <div class="modal-backdrop" id="studentModal" role="dialog" aria-modal="true">
     <div class="modal-card">
@@ -266,6 +297,7 @@
 
 {% block extra_js %}
 <script>
+  document.getElementById("openImportModal")?.addEventListener("click", () => document.getElementById("importModal").classList.add("open"));
   document.getElementById("openStudentModal")?.addEventListener("click", () => document.getElementById("studentModal").classList.add("open"));
   document.getElementById("openCourseModal")?.addEventListener("click", () => document.getElementById("courseModal").classList.add("open"));
   document.querySelectorAll("[data-close]").forEach((btn) => {

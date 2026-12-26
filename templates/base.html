@@ -37,11 +37,20 @@
           <a href="{% url 'faculty_view' %}" class="nav-link {% if active_nav == 'dashboard' %}active{% endif %}">Live Console</a>
           <a href="{% url 'history_view' %}" class="nav-link {% if active_nav == 'history' %}active{% endif %}">History &amp; Analytics</a>
           <a href="{% url 'roster_view' %}" class="nav-link {% if active_nav == 'roster' %}active{% endif %}">Roster &amp; Courses</a>
+          <a href="{% url 'my_attendance' %}" class="nav-link" target="_blank" rel="noopener">Student Lookup</a>
           <a href="/admin/" class="nav-link" target="_blank" rel="noopener">Admin</a>
         </nav>
 
         <div class="topbar-meta">
           {% block topbar_status %}{% endblock %}
+          {% if request.user.is_authenticated %}
+            <form method="POST" action="{% url 'logout' %}" style="margin:0;">
+              {% csrf_token %}
+              <button type="submit" class="nav-link" style="background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.2); cursor:pointer;">
+                Sign Out ({{ request.user.username }})
+              </button>
+            </form>
+          {% endif %}
         </div>
       </div>
     </header>

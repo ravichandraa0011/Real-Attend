@@ -18,14 +18,18 @@ Traditional paper registers and static QR attendance tools fail in real classroo
 
 This platform is architected as a production-ready university attendance suite:
 
+- **Faculty Authentication & RBAC** — All faculty consoles, reports, exports, and APIs require authenticated staff sign-in (`/login/`). Unauthenticated requests redirect to sign-in or return `401 Unauthorized`; non-staff users receive `403 Forbidden`.
 - **Dynamic Rotating QR Codes** — Unique session tokens automatically rotate every 15, 20, 30, or 60 seconds with a 12-second grace window so students mid-scan never fail while screenshots immediately expire.
-- **Anti-Proxy Verification** — Optional 4-digit classroom PIN shown only on the projector, paired with client device fingerprinting that flags (or optionally blocks) multiple USNs submitted from the same device.
+- **Multi-Layer Anti-Proxy Verification** — Combines a 4-digit classroom PIN (with one-click regeneration and **brute-force lockout** of 60 seconds after 5 failed attempts), client `localStorage` device ID, **signed `HttpOnly` browser cookie**, cohort enrollment verification, and soft IP correlation alerts.
+- **Session Auto-Expiry** — Scheduled classroom windows (`10`, `20`, `50`, or `90` minutes) automatically close sessions so forgotten open links cannot be abused later.
+- **Privacy-Safe UUID Receipts** — Student confirmation receipts use unguessable UUID URLs (`/receipt/<uuid>/`), preventing sequential receipt enumeration.
+- **CSV Formula Injection Protection & Bulk Import** — Attendance exports sanitize leading formula characters (`=`, `+`, `-`, `@`), and faculty can bulk-import entire class rosters via UTF-8 CSV (`/roster/sample-csv/`).
+- **Student Self-Service Portal** — Students can check their own subject-wise attendance and 75% eligibility status at `/my-attendance/`.
 - **Full-Screen Projector Mode** — High-contrast lecture hall display designed for readability across large classrooms, with live check-in ticker, audio chime toggle, countdown bar, and `Esc` exit.
-- **Real-Time Faculty Command Center** — Live polling roster updates, instant USN/name search, status filters (`All`, `Present`, `Absent`, `Flagged`), one-click manual overrides, and bulk session controls.
+- **Real-Time Faculty Command Center** — Live polling roster updates, instant USN/name search, status filters (`All`, `Present`, `Absent`, `Flagged`), one-click manual overrides with audit trail (`marked_by`), and bulk session controls.
 - **Database-Backed Persistence** — Every department, course, student, session, and attendance record lives in relational storage (SQLite out of the box, PostgreSQL-ready).
-- **Analytics & Shortage Alerts** — Historical trend charts across sessions plus per-student attendance percentages flagging anyone below the 75% university requirement.
+- **Analytics & Shortage Alerts** — Course-filterable trend charts across sessions plus per-student attendance percentages flagging anyone below the 75% university requirement.
 - **Official Exports & Print Registers** — One-click Excel-compatible UTF-8 CSV exports and print-ready Sharnbasva University attendance registers complete with Faculty & HoD signature blocks.
-- **Mobile-First Student Check-In** — Fast search-and-tap check-in for phones on campus Wi-Fi, ending with a timestamped digital receipt and unique reference ID.
 - **Automatic LAN IP & Port Detection** — Builds phone-reachable check-in URLs dynamically from the active server port with graceful offline fallback.
 
 ---
@@ -66,7 +70,13 @@ python manage.py createsuperuser
 python manage.py runserver 0.0.0.0:8080
 ```
 
-Open your browser at **`http://localhost:8080`** (or **`http://127.0.0.1:8080`**).
+Open your browser at **`http://localhost:8080`** (or **`http://127.0.0.1:8080`**) and sign in to the Faculty Console:
+
+| Role | Username | Password |
+| --- | --- | --- |
+| Demo Faculty (created by `seed_university`) | `faculty` | `SU@Faculty2026` |
+
+> **Security note:** Change the default demo password before deploying to a live campus network (`python manage.py changepassword faculty`).
 
 > **Port configuration:** The platform automatically matches the port you pass to `runserver`. You can also set the `PORT` environment variable (default `8080`).
 
@@ -78,31 +88,35 @@ If students on the same Wi-Fi cannot reach your machine, allow inbound TCP traff
 
 ## Key Routes
 
-| Route | Description |
-| --- | --- |
-| `/` | Live Faculty Command Center (QR station, KPIs, live roster, bulk actions) |
-| `/projector/<session_id>/` | Full-screen lecture hall projector view with rotating QR & audio chime |
-| `/history/` | Session history, attendance trend chart, exports & cleanup |
-| `/roster/` | Student & course management with 75% shortage warnings |
-| `/sessions/<session_id>/report/` | Printable official Sharnbasva University attendance register |
-| `/checkin/<token>/` | Mobile-first student QR check-in page |
-| `/receipt/<record_id>/` | Verified attendance confirmation receipt |
-| `/admin/` | Branded Django administration console |
+| Route | Access | Description |
+| --- | --- | --- |
+| `/login/` | Public | Branded Sharnbasva University faculty sign-in |
+| `/` | Faculty | Live Faculty Command Center (QR station, KPIs, live roster, bulk actions) |
+| `/projector/<session_id>/` | Faculty | Full-screen lecture hall projector view with rotating QR & audio chime |
+| `/history/` | Faculty | Course-filterable session history, trend chart, exports & cleanup |
+| `/roster/` | Faculty | Student & course management, CSV bulk import & 75% shortage warnings |
+| `/roster/sample-csv/` | Faculty | Download template CSV for bulk student import |
+| `/sessions/<session_id>/report/` | Faculty | Printable official Sharnbasva University attendance register |
+| `/checkin/<token>/` | Public (Token) | Mobile-first student QR check-in page |
+| `/receipt/<uuid>/` | Public (UUID) | Unguessable verified attendance confirmation receipt |
+| `/my-attendance/` | Public | Student self-service lookup by USN (subject-wise % & eligibility) |
+| `/admin/` | Staff | Branded Django administration console |
 
-### REST API Endpoints
+### Protected REST API Endpoints
 
 | Method | Endpoint | Purpose |
 | --- | --- | --- |
-| `POST` | `/api/sessions/start/` | Create and launch a new attendance session |
+| `POST` | `/api/sessions/start/` | Create and launch a new attendance session with optional auto-expiry |
 | `GET` | `/api/sessions/<id>/state/` | Live JSON state (counts, roster, QR token, countdown) |
 | `GET` | `/api/sessions/<id>/qr/` | Dynamic PNG QR image for the current rotating token |
 | `POST` | `/api/sessions/<id>/rotate/` | Force immediate QR token rotation |
-| `POST` | `/api/sessions/<id>/toggle/` | Manually mark or unmark a student |
+| `POST` | `/api/sessions/<id>/pin/regenerate/` | Immediately issue a new 4-digit classroom PIN |
+| `POST` | `/api/sessions/<id>/toggle/` | Manually mark or unmark an enrolled student |
 | `POST` | `/api/sessions/<id>/bulk/` | Bulk actions (`mark_all_present`, `clear_flags`, `clear_all`) |
 | `POST` | `/api/sessions/<id>/end/` | Close an active session |
-| `POST` | `/api/sessions/<id>/reopen/` | Reopen a closed session with a fresh QR token |
+| `POST` | `/api/sessions/<id>/reopen/` | Reopen a closed session with a fresh QR token & 50-min window |
 | `POST` | `/api/sessions/<id>/delete/` | Delete a session and its records |
-| `GET` | `/api/sessions/<id>/export/` | Download Excel-compatible UTF-8 CSV sheet |
+| `GET` | `/api/sessions/<id>/export/` | Download Excel-safe UTF-8 CSV sheet |
 
 ---
 

@@ -9,7 +9,7 @@ from pathlib import Path
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 
-def detect_local_ip() -> str:
+def _detect_local_ip() -> str:
     """Return the primary LAN IPv4 address, falling back cleanly when offline."""
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
@@ -40,7 +40,7 @@ SECRET_KEY = os.environ.get(
 
 DEBUG = os.environ.get("DJANGO_DEBUG", "True").lower() in ("1", "true", "yes")
 
-LOCAL_IP = detect_local_ip()
+LOCAL_IP = _detect_local_ip()
 SERVER_PORT = int(os.environ.get("PORT", "8080"))
 
 _extra_hosts = [
@@ -61,6 +61,43 @@ CSRF_TRUSTED_ORIGINS = list(
         ]
     )
 )
+
+# Authentication
+LOGIN_URL = "/login/"
+LOGIN_REDIRECT_URL = "/"
+LOGOUT_REDIRECT_URL = "/login/"
+
+# Anti-proxy & rate-limit settings
+PIN_MAX_ATTEMPTS = 5
+PIN_LOCKOUT_SECONDS = 60
+QR_GRACE_SECONDS = 12
+LATE_THRESHOLD_MINUTES = 15
+IP_SOFT_FLAG_THRESHOLD = 2  # Soft-flag only after >2 distinct USNs from one non-loopback IP
+
+# Browser & Cookie Security Headers
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = "Lax"
+SESSION_COOKIE_AGE = 60 * 60 * 8  # 8-hour faculty shift session
+SESSION_EXPIRE_AT_BROWSER_CLOSE = False
+CSRF_COOKIE_SAMESITE = "Lax"
+CSRF_COOKIE_HTTPONLY = False  # Required so fetch() reads csrftoken for same-origin POSTs
+X_FRAME_OPTIONS = "DENY"
+SECURE_CONTENT_TYPE_NOSNIFF = True
+SECURE_REFERRER_POLICY = "same-origin"
+
+if not DEBUG:
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SECURE_HSTS_SECONDS = 31536000
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+
+# In-memory cache used for PIN brute-force rate limiting (swap to Redis in multi-worker prod)
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+        "LOCATION": "su-attendance-cache",
+    }
+}
 
 # Application definition
 INSTALLED_APPS = [

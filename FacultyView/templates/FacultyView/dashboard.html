@@ -138,7 +138,10 @@
                 Classroom PIN
                 <span class="pin-sub">Students enter this code to verify presence</span>
               </div>
-              <div class="pin-digits" id="pinDigits">{{ state.pin_code }}</div>
+              <div style="display:flex; align-items:center; gap:10px;">
+                <div class="pin-digits" id="pinDigits">{{ state.pin_code }}</div>
+                <button type="button" class="btn btn-outline btn-sm" id="regenPinBtn" title="Generate new PIN" {% if not state.is_active %}disabled{% endif %}>&#8635;</button>
+              </div>
             </div>
           {% endif %}
 
@@ -228,11 +231,12 @@
             </select>
           </div>
 
+          <div class="field">
+            <label for="roomInput">Room / Hall</label>
+            <input type="text" id="roomInput" name="room" value="LH-204" required />
+          </div>
+
           <div class="form-grid">
-            <div class="field">
-              <label for="roomInput">Room / Hall</label>
-              <input type="text" id="roomInput" name="room" value="LH-204" required />
-            </div>
             <div class="field">
               <label for="rotateSelect">QR Rotation</label>
               <select id="rotateSelect" name="rotate_interval_sec">
@@ -241,6 +245,16 @@
                 <option value="30">Every 30 seconds</option>
                 <option value="60">Every 60 seconds</option>
                 <option value="0">Static (no rotation)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="durationSelect">Auto-Close Window</label>
+              <select id="durationSelect" name="duration_minutes">
+                <option value="10">10 minutes</option>
+                <option value="20">20 minutes</option>
+                <option value="50" selected>50 minutes (1 lecture)</option>
+                <option value="90">90 minutes (Lab)</option>
+                <option value="0">Manual close only</option>
               </select>
             </div>
           </div>
@@ -400,6 +414,11 @@
     const rotBtn = document.getElementById("rotateQrBtn");
     if (rotBtn) rotBtn.disabled = !state.is_active;
 
+    const regenPinBtn = document.getElementById("regenPinBtn");
+    if (regenPinBtn) regenPinBtn.disabled = !state.is_active;
+    const pinEl = document.getElementById("pinDigits");
+    if (pinEl && state.pin_code) pinEl.textContent = state.pin_code;
+
     const urlEl = document.getElementById("checkinUrlText");
     const previewEl = document.getElementById("openStudentPreview");
     if (urlEl) urlEl.textContent = state.checkin_url;
@@ -493,6 +512,18 @@
     }
   });
 
+  document.getElementById("regenPinBtn")?.addEventListener("click", async () => {
+    const res = await fetch(`/api/sessions/${state.session_id}/pin/regenerate/`, {
+      method: "POST",
+      headers: { "X-CSRFToken": SU.getCookie("csrftoken") },
+    });
+    const data = await res.json();
+    if (data.ok) {
+      applyState(data.state);
+      SU.toast(`New classroom PIN: ${data.state.pin_code}`);
+    }
+  });
+
   document.getElementById("sessionLifecycleBtn")?.addEventListener("click", async () => {
     const endpoint = state.is_active ? "end" : "reopen";
     if (state.is_active && !confirm("End this attendance session? Students will no longer be able to scan in.")) return;
@@ -536,6 +567,7 @@
       course_id: form.course_id.value,
       room: form.room.value,
       rotate_interval_sec: Number(form.rotate_interval_sec.value),
+      duration_minutes: Number(form.duration_minutes.value),
       notes: form.notes.value,
       require_pin: form.require_pin.checked,
       block_duplicate_device: form.block_duplicate_device.checked,

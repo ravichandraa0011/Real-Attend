@@ -1,10 +1,20 @@
-from django.db.models import Q
+from django.conf import settings
+from django.db import IntegrityError, transaction
+from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404, redirect, render
-from django.urls import reverse
 from django.utils import timezone
 
-from FacultyView.models import AttendanceRecord, AttendanceSession, Student
-from FacultyView.utils import build_device_hash, get_client_ip
+from FacultyView.models import AttendanceRecord, AttendanceSession, Course, Student
+from FacultyView.utils import (
+    attach_device_cookie,
+    build_device_hash,
+    clear_pin_failures,
+    get_client_ip,
+    get_or_issue_device_cookie,
+    hash_value,
+    is_pin_locked,
+    record_pin_failure,
+)
 
 
 def _find_session_by_token(token: str):
@@ -31,6 +41,7 @@ def student_checkin(request, token: str):
             status=404,
         )
 
+    session.check_auto_expire()
     if not session.is_active:
         return render(
             request,
@@ -53,65 +64,109 @@ def student_checkin(request, token: str):
             },
         )
 
-    students = list(session.course.eligible_students())
+    eligible_qs = session.course.eligible_students()
+    students = list(eligible_qs)
     marked_rolls = set(session.records.values_list("student_id", flat=True))
     error = ""
+    cookie_val, is_new_cookie = get_or_issue_device_cookie(request)
+    ip_addr = get_client_ip(request)
 
     if request.method == "POST":
         roll = request.POST.get("student_roll", "").strip().upper()
         entered_pin = request.POST.get("pin_code", "").strip()
         device_id = request.POST.get("device_id", "").strip()
 
-        if not roll:
+        locked, lockout_sec = is_pin_locked(session.id, ip_addr)
+        if locked:
+            error = f"Too many incorrect PIN attempts. Please wait {lockout_sec} seconds before trying again."
+        elif not roll:
             error = "Please select your name and USN from the list."
         elif session.require_pin and entered_pin != session.pin_code:
-            error = "Incorrect classroom PIN. Check the 4-digit PIN displayed on the projector."
+            attempts = record_pin_failure(session.id, ip_addr)
+            remaining = max(0, getattr(settings, "PIN_MAX_ATTEMPTS", 5) - attempts)
+            if remaining == 0:
+                error = "Maximum PIN attempts reached. Check-in from this device is temporarily locked for 60 seconds."
+            else:
+                error = f"Incorrect classroom PIN. {remaining} attempt(s) remaining before temporary lockout."
         else:
-            student = Student.objects.filter(s_roll=roll, is_active=True).first()
+            clear_pin_failures(session.id, ip_addr)
+            # Enforce cohort membership so students from another branch/year cannot spoof attendance
+            student = eligible_qs.filter(s_roll=roll).first()
             if not student:
-                error = "Selected student record was not found."
+                error = "Your USN is not enrolled in this course section."
             else:
                 existing = AttendanceRecord.objects.filter(session=session, student=student).first()
                 if existing:
-                    return redirect("student_receipt", record_id=existing.id)
+                    resp = redirect("student_receipt", receipt_code=existing.receipt_code)
+                    if is_new_cookie:
+                        attach_device_cookie(resp, cookie_val)
+                    return resp
 
-                ip_addr = get_client_ip(request)
                 device_hash = build_device_hash(request, device_id)
+                cookie_hash = hash_value(cookie_val)
 
-                dup_record = (
-                    AttendanceRecord.objects.filter(session=session, device_hash=device_hash)
+                # Multi-signal proxy check: localStorage device_id hash OR HttpOnly signed cookie hash
+                dup_device = (
+                    AttendanceRecord.objects.filter(session=session)
+                    .filter(Q(device_hash=device_hash) | Q(cookie_hash=cookie_hash))
                     .exclude(student=student)
                     .first()
                 )
-                if dup_record and session.block_duplicate_device:
+
+                # Secondary soft signal: >N distinct USNs from the same non-loopback IP
+                ip_threshold = getattr(settings, "IP_SOFT_FLAG_THRESHOLD", 2)
+                same_ip_count = 0
+                if ip_addr not in ("127.0.0.1", "::1"):
+                    same_ip_count = (
+                        AttendanceRecord.objects.filter(session=session, ip_address=ip_addr)
+                        .exclude(student=student)
+                        .count()
+                    )
+
+                if dup_device and session.block_duplicate_device:
                     error = "This device has already been used to mark attendance in this session. Contact your faculty if you share a device."
                 else:
-                    is_flagged = dup_record is not None
-                    flag_reason = (
-                        f"Same device also marked {dup_record.student_id}"
-                        if dup_record
-                        else ""
-                    )
-                    # Mark as late if checked in more than 15 min after start
+                    reasons = []
+                    if dup_device:
+                        reasons.append(f"Shared device/browser also marked {dup_device.student_id}")
+                    elif same_ip_count >= ip_threshold:
+                        reasons.append(f"Same IP used by {same_ip_count + 1} students in this session")
+
+                    is_flagged = bool(reasons)
+                    flag_reason = "; ".join(reasons)
+
+                    late_mins = getattr(settings, "LATE_THRESHOLD_MINUTES", 15)
                     minutes_since_start = (timezone.now() - session.started_at).total_seconds() / 60
                     status = (
                         AttendanceRecord.STATUS_LATE
-                        if minutes_since_start > 15
+                        if minutes_since_start > late_mins
                         else AttendanceRecord.STATUS_PRESENT
                     )
-                    record = AttendanceRecord.objects.create(
-                        session=session,
-                        student=student,
-                        method=AttendanceRecord.METHOD_QR,
-                        status=status,
-                        ip_address=ip_addr,
-                        device_hash=device_hash,
-                        is_flagged=is_flagged,
-                        flag_reason=flag_reason,
-                    )
-                    return redirect("student_receipt", record_id=record.id)
 
-    return render(
+                    try:
+                        with transaction.atomic():
+                            record = AttendanceRecord.objects.create(
+                                session=session,
+                                student=student,
+                                method=AttendanceRecord.METHOD_QR,
+                                status=status,
+                                marked_by="qr-self",
+                                ip_address=ip_addr,
+                                device_hash=device_hash,
+                                cookie_hash=cookie_hash,
+                                is_flagged=is_flagged,
+                                flag_reason=flag_reason,
+                            )
+                    except IntegrityError:
+                        # Handle simultaneous double-tap cleanly without a 500 error
+                        record = AttendanceRecord.objects.get(session=session, student=student)
+
+                    resp = redirect("student_receipt", receipt_code=record.receipt_code)
+                    if is_new_cookie:
+                        attach_device_cookie(resp, cookie_val)
+                    return resp
+
+    resp = render(
         request,
         "StudentView/checkin.html",
         {
@@ -122,14 +177,17 @@ def student_checkin(request, token: str):
             "token": token,
         },
     )
+    if is_new_cookie:
+        attach_device_cookie(resp, cookie_val)
+    return resp
 
 
-def student_receipt(request, record_id: int):
+def student_receipt(request, receipt_code):
     record = get_object_or_404(
         AttendanceRecord.objects.select_related(
             "student", "student__s_branch", "session", "session__course"
         ),
-        id=record_id,
+        receipt_code=receipt_code,
     )
     return render(
         request,
@@ -142,11 +200,64 @@ def student_receipt(request, record_id: int):
     )
 
 
+def my_attendance(request):
+    """Public student self-service lookup by USN showing per-subject attendance & 75% status."""
+    usn = request.GET.get("usn", "").strip().upper()
+    student = None
+    subject_rows = []
+    overall_pct = 0.0
+    total_held = 0
+    total_attended = 0
+    error = ""
+
+    if usn:
+        student = Student.objects.select_related("s_branch", "s_year", "s_section").filter(
+            s_roll=usn, is_active=True
+        ).first()
+        if not student:
+            error = f"No active student record found for USN {usn}."
+        else:
+            courses = Course.objects.filter(
+                branch=student.s_branch,
+                year=student.s_year,
+                section=student.s_section,
+            ).order_by("code")
+            for c in courses:
+                held = AttendanceSession.objects.filter(course=c).count()
+                attended = AttendanceRecord.objects.filter(session__course=c, student=student).count()
+                pct = round((attended / held) * 100, 1) if held else 100.0
+                total_held += held
+                total_attended += attended
+                subject_rows.append(
+                    {
+                        "course": c,
+                        "held": held,
+                        "attended": attended,
+                        "percentage": pct,
+                        "is_shortage": held > 0 and pct < settings.ATTENDANCE_MIN_THRESHOLD,
+                    }
+                )
+            overall_pct = round((total_attended / total_held) * 100, 1) if total_held else 100.0
+
+    return render(
+        request,
+        "StudentView/my_attendance.html",
+        {
+            "usn": usn,
+            "student": student,
+            "subject_rows": subject_rows,
+            "total_held": total_held,
+            "total_attended": total_attended,
+            "overall_pct": overall_pct,
+            "error": error,
+        },
+    )
+
+
 def add_manually_post(request):
-    """Legacy POST endpoint redirected cleanly."""
     if request.method == "POST":
         active = AttendanceSession.objects.filter(is_active=True).first()
-        if active:
+        if active and not active.check_auto_expire():
             return redirect("student_checkin", token=active.qr_token)
     return redirect("faculty_view")
 

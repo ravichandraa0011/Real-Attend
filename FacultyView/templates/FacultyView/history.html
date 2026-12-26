@@ -9,6 +9,14 @@
       <p class="page-subtitle">Review past sessions, monitor cohort trends, and export official records.</p>
     </div>
     <div class="header-actions">
+      <form method="GET" style="margin:0;">
+        <select name="course" class="session-switcher" onchange="this.form.submit()" aria-label="Filter by course">
+          <option value="">All Courses</option>
+          {% for c in courses %}
+            <option value="{{ c.code }}" {% if course_filter == c.code %}selected{% endif %}>{{ c.code }} — {{ c.name }}</option>
+          {% endfor %}
+        </select>
+      </form>
       <a href="{% url 'faculty_view' %}" class="btn btn-primary">Back to Live Console</a>
     </div>
   </div>
@@ -116,6 +124,14 @@
 
 {% block extra_js %}
 <script>
+  function escapeHtml(str) {
+    return String(str ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
   const TREND = {{ trend_json|safe }};
   const THRESHOLD = {{ attendance_min_threshold }};
   const chart = document.getElementById("trendChart");
@@ -124,13 +140,13 @@
       chart.innerHTML = `<div style="margin:auto; color:#5B6B7F;">No session data yet.</div>`;
     } else {
       chart.innerHTML = TREND.map((pt) => `
-        <div class="bar-col" title="${pt.label} on ${pt.date}: ${pt.present}/${pt.eligible} (${pt.percentage}%)">
+        <div class="bar-col" title="${escapeHtml(pt.label)} on ${escapeHtml(pt.date)}: ${pt.present}/${pt.eligible} (${pt.percentage}%)">
           <div class="bar-pct">${pt.percentage}%</div>
           <div class="bar-track">
             <div class="bar-fill ${pt.percentage < THRESHOLD ? "gold" : ""}" style="height: ${Math.max(4, pt.percentage)}%"></div>
           </div>
-          <div class="bar-label">${pt.label}</div>
-          <div class="bar-date">${pt.date}</div>
+          <div class="bar-label">${escapeHtml(pt.label)}</div>
+          <div class="bar-date">${escapeHtml(pt.date)}</div>
         </div>
       `).join("");
     }

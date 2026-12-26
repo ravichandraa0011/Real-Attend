@@ -297,10 +297,20 @@
         } catch (_) {}
       }
 
+      function escapeHtml(str) {
+        return String(str ?? "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
       function render() {
         document.getElementById("projPresent").textContent = `${state.present_count}/${state.total_eligible}`;
         document.getElementById("projPct").textContent = `${state.percentage}%`;
         document.getElementById("projUrl").textContent = state.checkin_url;
+        const pinEl = document.getElementById("projPin");
+        if (pinEl && state.pin_code) pinEl.textContent = state.pin_code;
 
         const bar = document.getElementById("projBar");
         const timer = document.getElementById("projTimer");
@@ -318,7 +328,7 @@
 
         const recentWrap = document.getElementById("projRecent");
         recentWrap.innerHTML = state.recent.length
-          ? state.recent.slice(0, 6).map((r) => `<span class="recent-chip">${r.name} · ${r.marked_at}</span>`).join("")
+          ? state.recent.slice(0, 6).map((r) => `<span class="recent-chip">${escapeHtml(r.name)} &middot; ${escapeHtml(r.marked_at)}</span>`).join("")
           : `<span style="color:rgba(255,255,255,0.6); font-size:13px;">Waiting for students to scan...</span>`;
 
         if (state.qr_token !== lastToken) {

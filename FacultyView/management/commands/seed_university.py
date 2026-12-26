@@ -1,6 +1,7 @@
 from datetime import timedelta
 import random
 
+from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand
 from django.utils import timezone
 
@@ -16,7 +17,7 @@ from FacultyView.models import (
 
 
 class Command(BaseCommand):
-    help = "Seed realistic Sharnbasva University departments, courses, students, and sample sessions."
+    help = "Seed realistic Sharnbasva University departments, courses, students, faculty login, and sample sessions."
 
     def add_arguments(self, parser):
         parser.add_argument(
@@ -30,6 +31,29 @@ class Command(BaseCommand):
             AttendanceRecord.objects.all().delete()
             AttendanceSession.objects.all().delete()
             self.stdout.write("Cleared previous sessions and records.")
+
+        # Ensure a faculty staff account exists for local demo / exam evaluation
+        User = get_user_model()
+        faculty_user, created = User.objects.get_or_create(
+            username="faculty",
+            defaults={
+                "email": "faculty@sharnbasvauniversity.edu.in",
+                "first_name": "Dr. Shivakumar",
+                "last_name": "M.",
+                "is_staff": True,
+                "is_superuser": True,
+            },
+        )
+        if created or options["reset"]:
+            faculty_user.set_password("SU@Faculty2026")
+            faculty_user.is_staff = True
+            faculty_user.is_superuser = True
+            faculty_user.save()
+            self.stdout.write(
+                self.style.WARNING(
+                    "Demo faculty account ready -> username: faculty | password: SU@Faculty2026 (change in production)"
+                )
+            )
 
         branches_data = [
             ("CSE", "Computer Science & Engineering"),
@@ -163,7 +187,7 @@ class Command(BaseCommand):
         if AttendanceSession.objects.exists():
             self.stdout.write(
                 self.style.SUCCESS(
-                    f"Seeded {Student.objects.count()} students and {Course.objects.count()} courses (sessions already exist)."
+                    f"Seeded {Student.objects.count()} students and {Course.objects.count()} courses."
                 )
             )
             return
@@ -173,7 +197,6 @@ class Command(BaseCommand):
         cse_roster = list(courses["22CS51"].eligible_students())
         aids_roster = list(courses["22AD51"].eligible_students())
 
-        # Historical sessions for rich analytics immediately on launch
         historical_specs = [
             ("22CS51", "LH-204", 12, cse_roster, 0.88),
             ("22CS52", "LH-206", 10, cse_roster, 0.78),
@@ -182,8 +205,6 @@ class Command(BaseCommand):
             ("22CS53", "Seminar Hall 1", 4, cse_roster, 0.72),
             ("22CS51", "LH-204", 2, cse_roster, 0.83),
         ]
-
-        # Intentionally give two students lower attendance so shortage alerts show up
         low_attendance_usns = {"3SU22CS013", "3SU22CS017"}
 
         for code, room, days_ago, roster, target_ratio in historical_specs:
@@ -192,8 +213,10 @@ class Command(BaseCommand):
                 course=courses[code],
                 room=room,
                 started_at=start,
+                expires_at=start + timedelta(minutes=50),
                 ended_at=start + timedelta(minutes=50),
                 is_active=False,
+                created_by="faculty",
                 rotate_interval_sec=20,
                 require_pin=True,
                 pin_code=f"{rng.randint(1000, 9999)}",
@@ -209,23 +232,26 @@ class Command(BaseCommand):
                         marked_at=start + timedelta(seconds=rng.randint(25, 480)),
                         method=method,
                         status=status,
+                        marked_by="faculty" if method == "manual" else "qr-self",
                         ip_address=f"10.10.2.{20 + idx}",
                         device_hash=f"dev-{student.s_roll.lower()}",
+                        cookie_hash=f"ck-{student.s_roll.lower()}",
                         is_flagged=False,
                     )
 
-        # One active live session for immediate projector & student QR scanning
+        # One active live session (open for 50 min from now) for instant demo
         live_session = AttendanceSession.objects.create(
             course=courses["22CS51"],
             room="LH-204 (Block B)",
             started_at=now - timedelta(minutes=4),
+            expires_at=now + timedelta(minutes=46),
             is_active=True,
+            created_by="faculty",
             rotate_interval_sec=20,
             require_pin=True,
             pin_code="4826",
             notes="Unit 3 — Normalization & Indexing",
         )
-        # Pre-check-in 7 students so the live feed looks vivid out of the box
         for i, student in enumerate(cse_roster[:7]):
             is_proxy_demo = i == 6
             AttendanceRecord.objects.create(
@@ -234,11 +260,13 @@ class Command(BaseCommand):
                 marked_at=now - timedelta(seconds=220 - i * 28),
                 method="qr" if i != 5 else "manual",
                 status="present",
+                marked_by="faculty" if i == 5 else "qr-self",
                 ip_address=f"10.10.4.{10 + i}",
                 device_hash="dev-3su22cs006" if is_proxy_demo else f"dev-{student.s_roll.lower()}",
+                cookie_hash="ck-3su22cs006" if is_proxy_demo else f"ck-{student.s_roll.lower()}",
                 is_flagged=is_proxy_demo,
                 flag_reason=(
-                    "Shared device detected with another USN in this session"
+                    "Shared device detected with 3SU22CS006"
                     if is_proxy_demo
                     else ""
                 ),

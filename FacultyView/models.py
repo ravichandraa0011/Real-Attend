@@ -2,6 +2,7 @@ import secrets
 import uuid
 from datetime import timedelta
 
+from django.conf import settings
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.utils import timezone
@@ -107,12 +108,22 @@ class AttendanceSession(models.Model):
         (0, "Static (no rotation)"),
     ]
 
+    DURATION_CHOICES = [
+        (10, "10 minutes"),
+        (20, "20 minutes"),
+        (50, "50 minutes (1 lecture)"),
+        (90, "90 minutes (Lab)"),
+        (0, "Manual close only"),
+    ]
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     course = models.ForeignKey(Course, on_delete=models.CASCADE, related_name="sessions")
     room = models.CharField(max_length=40, default="LH-101")
     started_at = models.DateTimeField(default=timezone.now)
+    expires_at = models.DateTimeField(null=True, blank=True)
     ended_at = models.DateTimeField(null=True, blank=True)
     is_active = models.BooleanField(default=True)
+    created_by = models.CharField(max_length=80, blank=True, default="")
 
     qr_token = models.CharField(max_length=32, unique=True, default=generate_qr_token)
     previous_qr_token = models.CharField(max_length=32, blank=True, default="")
@@ -130,8 +141,17 @@ class AttendanceSession(models.Model):
     class Meta:
         ordering = ["-started_at"]
 
+    def check_auto_expire(self) -> bool:
+        """Automatically close the session once its scheduled window expires."""
+        if self.is_active and self.expires_at and timezone.now() >= self.expires_at:
+            self.is_active = False
+            self.ended_at = self.expires_at
+            self.save(update_fields=["is_active", "ended_at"])
+            return True
+        return False
+
     def refresh_token_if_needed(self, force: bool = False) -> bool:
-        if not self.is_active:
+        if self.check_auto_expire() or not self.is_active:
             return False
         if not force and self.rotate_interval_sec == 0:
             return False
@@ -144,15 +164,27 @@ class AttendanceSession(models.Model):
             return True
         return False
 
+    def regenerate_pin(self) -> str:
+        self.pin_code = generate_pin()
+        self.save(update_fields=["pin_code"])
+        return self.pin_code
+
     def seconds_until_rotation(self) -> int:
         if not self.is_active or self.rotate_interval_sec == 0:
             return 0
         elapsed = (timezone.now() - self.token_rotated_at).total_seconds()
         return max(0, int(round(self.rotate_interval_sec - elapsed)))
 
-    def is_token_valid(self, token: str, grace_seconds: int = 12) -> bool:
-        if not self.is_active:
+    def seconds_until_expiry(self) -> int | None:
+        if not self.is_active or not self.expires_at:
+            return None
+        return max(0, int(round((self.expires_at - timezone.now()).total_seconds())))
+
+    def is_token_valid(self, token: str, grace_seconds: int | None = None) -> bool:
+        if self.check_auto_expire() or not self.is_active:
             return False
+        if grace_seconds is None:
+            grace_seconds = getattr(settings, "QR_GRACE_SECONDS", 12)
         if token == self.qr_token:
             return True
         if (
@@ -206,6 +238,7 @@ class AttendanceRecord(models.Model):
         (STATUS_LATE, "Late"),
     ]
 
+    receipt_code = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     session = models.ForeignKey(
         AttendanceSession, on_delete=models.CASCADE, related_name="records"
     )
@@ -215,10 +248,12 @@ class AttendanceRecord(models.Model):
     marked_at = models.DateTimeField(default=timezone.now)
     method = models.CharField(max_length=12, choices=METHOD_CHOICES, default=METHOD_QR)
     status = models.CharField(max_length=12, choices=STATUS_CHOICES, default=STATUS_PRESENT)
+    marked_by = models.CharField(max_length=80, blank=True, default="qr-self")
     ip_address = models.GenericIPAddressField(null=True, blank=True)
     device_hash = models.CharField(max_length=64, blank=True, default="")
+    cookie_hash = models.CharField(max_length=64, blank=True, default="")
     is_flagged = models.BooleanField(default=False)
-    flag_reason = models.CharField(max_length=160, blank=True, default="")
+    flag_reason = models.CharField(max_length=180, blank=True, default="")
 
     class Meta:
         unique_together = ("session", "student")

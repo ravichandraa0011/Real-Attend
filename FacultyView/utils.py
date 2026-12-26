@@ -1,9 +1,14 @@
 import hashlib
 import io
 import socket
+import uuid
+from functools import wraps
 
 import qrcode
 from django.conf import settings
+from django.contrib.auth.views import redirect_to_login
+from django.core.cache import cache
+from django.http import HttpResponseForbidden, JsonResponse
 from django.urls import reverse
 
 from .models import AttendanceSession
@@ -25,17 +30,101 @@ def detect_local_ip() -> str:
         sock.close()
 
 
+def csv_safe(value) -> str:
+    """Prevent Excel/Sheets CSV formula injection (CWE-1236)."""
+    text = str(value if value is not None else "")
+    if text and text[0] in ("=", "+", "-", "@", "\t", "\r"):
+        return f"'{text}"
+    return text
+
+
+def staff_required(view_func):
+    """Require an authenticated staff/faculty user for dashboard views."""
+    @wraps(view_func)
+    def _wrapped(request, *args, **kwargs):
+        if not request.user.is_authenticated:
+            return redirect_to_login(request.get_full_path(), settings.LOGIN_URL)
+        if not request.user.is_staff:
+            return HttpResponseForbidden("Faculty access required.")
+        return view_func(request, *args, **kwargs)
+    return _wrapped
+
+
+def api_staff_required(view_func):
+    """Require an authenticated staff/faculty user for JSON/media API endpoints."""
+    @wraps(view_func)
+    def _wrapped(request, *args, **kwargs):
+        if not request.user.is_authenticated:
+            return JsonResponse({"error": "Authentication required."}, status=401)
+        if not request.user.is_staff:
+            return JsonResponse({"error": "Faculty privileges required."}, status=403)
+        return view_func(request, *args, **kwargs)
+    return _wrapped
+
+
 def get_client_ip(request) -> str:
-    forwarded = request.META.get("HTTP_X_FORWARDED_FOR", "")
-    if forwarded:
-        return forwarded.split(",")[0].strip()
-    return request.META.get("REMOTE_ADDR", "") or "127.0.0.1"
+    # Only trust direct REMOTE_ADDR unless behind a configured proxy
+    return (request.META.get("REMOTE_ADDR") or "127.0.0.1").strip()
+
+
+def get_or_issue_device_cookie(request) -> tuple[str, bool]:
+    """Return signed browser cookie value and whether it is newly issued."""
+    cookie_name = "su_dev_id"
+    existing = request.get_signed_cookie(cookie_name, default=None, salt="su-device-salt")
+    if existing:
+        return existing, False
+    return uuid.uuid4().hex, True
+
+
+def attach_device_cookie(response, cookie_value: str) -> None:
+    response.set_signed_cookie(
+        "su_dev_id",
+        cookie_value,
+        salt="su-device-salt",
+        max_age=60 * 60 * 24 * 180,
+        httponly=True,
+        samesite="Lax",
+        secure=not settings.DEBUG,
+    )
 
 
 def build_device_hash(request, client_device_id: str = "") -> str:
     ua = request.META.get("HTTP_USER_AGENT", "")
     raw = f"{client_device_id.strip()}|{ua}"
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:32]
+
+
+def hash_value(val: str) -> str:
+    return hashlib.sha256(val.encode("utf-8")).hexdigest()[:32]
+
+
+def pin_rate_limit_key(session_id, ip_address: str) -> str:
+    return f"su_pin_fail:{session_id}:{ip_address}"
+
+
+def is_pin_locked(session_id, ip_address: str) -> tuple[bool, int]:
+    key = pin_rate_limit_key(session_id, ip_address)
+    data = cache.get(key)
+    if not data:
+        return False, 0
+    max_attempts = getattr(settings, "PIN_MAX_ATTEMPTS", 5)
+    if data.get("count", 0) >= max_attempts:
+        return True, int(data.get("lockout", getattr(settings, "PIN_LOCKOUT_SECONDS", 60)))
+    return False, 0
+
+
+def record_pin_failure(session_id, ip_address: str) -> int:
+    key = pin_rate_limit_key(session_id, ip_address)
+    lockout = getattr(settings, "PIN_LOCKOUT_SECONDS", 60)
+    data = cache.get(key) or {"count": 0, "lockout": lockout}
+    data["count"] += 1
+    data["lockout"] = lockout
+    cache.set(key, data, timeout=lockout)
+    return data["count"]
+
+
+def clear_pin_failures(session_id, ip_address: str) -> None:
+    cache.delete(pin_rate_limit_key(session_id, ip_address))
 
 
 def build_checkin_url(request, session: AttendanceSession) -> str:
@@ -45,7 +134,6 @@ def build_checkin_url(request, session: AttendanceSession) -> str:
     hostname = host.split(":")[0]
     port = request.get_port() if ":" in host else str(settings.SERVER_PORT)
 
-    # Replace loopback hosts with detected LAN IP so phones on Wi-Fi can scan & open
     if hostname in ("127.0.0.1", "localhost", "0.0.0.0"):
         lan_ip = detect_local_ip()
         scheme = "https" if request.is_secure() else "http"
@@ -70,7 +158,7 @@ def generate_qr_png_bytes(url: str, fill_color: str = "#0B2545", back_color: str
 
 
 def sync_static_qr_file(url: str) -> None:
-    """Keep FacultyView/static/FacultyView/qrcode.png refreshed for backwards compatibility."""
+    """Keep FacultyView/static/FacultyView/qrcode.png refreshed."""
     target = settings.BASE_DIR / "FacultyView" / "static" / "FacultyView" / "qrcode.png"
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_bytes(generate_qr_png_bytes(url))
@@ -87,7 +175,6 @@ def serialize_session_state(request, session: AttendanceSession) -> dict:
     flagged_count = sum(1 for r in records_qs if r.is_flagged)
     pct = round((present_count / total_eligible) * 100, 1) if total_eligible else 0.0
 
-    # Keep roster sorted logically while exposing latest check-ins for live ticker
     roster = []
     for student in eligible_qs:
         rec = records_by_roll.get(student.s_roll)
@@ -101,6 +188,7 @@ def serialize_session_state(request, session: AttendanceSession) -> dict:
                 "present": rec is not None,
                 "status": rec.status if rec else "absent",
                 "method": rec.method if rec else None,
+                "marked_by": rec.marked_by if rec else "",
                 "marked_at": rec.marked_at.strftime("%H:%M:%S") if rec else None,
                 "is_flagged": rec.is_flagged if rec else False,
                 "flag_reason": rec.flag_reason if rec else "",
@@ -131,6 +219,7 @@ def serialize_session_state(request, session: AttendanceSession) -> dict:
         "is_active": session.is_active,
         "started_at": session.started_at.strftime("%d %b %Y, %H:%M"),
         "ended_at": session.ended_at.strftime("%d %b %Y, %H:%M") if session.ended_at else None,
+        "seconds_until_expiry": session.seconds_until_expiry(),
         "notes": session.notes,
         "qr_token": session.qr_token,
         "checkin_url": checkin_url,
