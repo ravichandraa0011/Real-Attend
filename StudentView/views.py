@@ -98,20 +98,21 @@ def student_checkin(request, token: str):
         entered_pin = request.POST.get("pin_code", "").strip()
         device_id = request.POST.get("device_id", "").strip()
 
-        locked, lockout_sec = is_pin_locked(session.id, ip_addr)
+        lock_id = roll or ip_addr
+        locked, lockout_sec = is_pin_locked(session.id, lock_id)
         if locked:
             error = f"Too many incorrect PIN attempts. Please wait {lockout_sec} seconds before trying again."
         elif not roll:
             error = "Please select your name and USN from the list."
         elif session.require_pin and entered_pin != session.pin_code:
-            attempts = record_pin_failure(session.id, ip_addr)
+            attempts = record_pin_failure(session.id, lock_id)
             remaining = max(0, getattr(settings, "PIN_MAX_ATTEMPTS", 5) - attempts)
             if remaining == 0:
-                error = "Maximum PIN attempts reached. Check-in from this device is temporarily locked for 60 seconds."
+                error = f"Maximum PIN attempts reached. Check-in is temporarily locked for {lockout_sec or getattr(settings, 'PIN_LOCKOUT_SECONDS', 300)} seconds."
             else:
                 error = f"Incorrect classroom PIN. {remaining} attempt(s) remaining before temporary lockout."
         else:
-            clear_pin_failures(session.id, ip_addr)
+            clear_pin_failures(session.id, lock_id)
             # Enforce cohort membership so students from another branch/year cannot spoof attendance
             student = eligible_qs.filter(s_roll=roll).first()
             if not student:

@@ -190,33 +190,44 @@ def hash_value(val: str) -> str:
     return hashlib.sha256(val.encode("utf-8")).hexdigest()[:32]
 
 
-def pin_rate_limit_key(session_id, ip_address: str) -> str:
-    return f"su_pin_fail:{session_id}:{ip_address}"
+def pin_rate_limit_key(session_id, identifier: str) -> str:
+    return f"su_pin_fail:{session_id}:{hash_value(identifier.upper())}"
 
 
-def is_pin_locked(session_id, ip_address: str) -> tuple[bool, int]:
-    key = pin_rate_limit_key(session_id, ip_address)
-    data = cache.get(key)
-    if not data:
-        return False, 0
+def pin_session_limit_key(session_id) -> str:
+    return f"su_pin_session_fail:{session_id}"
+
+
+def is_pin_locked(session_id, identifier: str) -> tuple[bool, int]:
     max_attempts = getattr(settings, "PIN_MAX_ATTEMPTS", 5)
-    if data.get("count", 0) >= max_attempts:
-        return True, int(data.get("lockout", getattr(settings, "PIN_LOCKOUT_SECONDS", 60)))
+    session_max = getattr(settings, "PIN_SESSION_MAX_FAILURES", 25)
+    lockout = getattr(settings, "PIN_LOCKOUT_SECONDS", 300)
+
+    data = cache.get(pin_rate_limit_key(session_id, identifier))
+    if data and data.get("count", 0) >= max_attempts:
+        return True, lockout
+    s_data = cache.get(pin_session_limit_key(session_id))
+    if s_data and s_data.get("count", 0) >= session_max:
+        return True, lockout
     return False, 0
 
 
-def record_pin_failure(session_id, ip_address: str) -> int:
-    key = pin_rate_limit_key(session_id, ip_address)
-    lockout = getattr(settings, "PIN_LOCKOUT_SECONDS", 60)
-    data = cache.get(key) or {"count": 0, "lockout": lockout}
+def record_pin_failure(session_id, identifier: str) -> int:
+    lockout = getattr(settings, "PIN_LOCKOUT_SECONDS", 300)
+    key = pin_rate_limit_key(session_id, identifier)
+    data = cache.get(key) or {"count": 0}
     data["count"] += 1
-    data["lockout"] = lockout
     cache.set(key, data, timeout=lockout)
+
+    s_key = pin_session_limit_key(session_id)
+    s_data = cache.get(s_key) or {"count": 0}
+    s_data["count"] += 1
+    cache.set(s_key, s_data, timeout=lockout)
     return data["count"]
 
 
-def clear_pin_failures(session_id, ip_address: str) -> None:
-    cache.delete(pin_rate_limit_key(session_id, ip_address))
+def clear_pin_failures(session_id, identifier: str) -> None:
+    cache.delete(pin_rate_limit_key(session_id, identifier))
 
 
 def build_checkin_url(request, session: AttendanceSession) -> str:

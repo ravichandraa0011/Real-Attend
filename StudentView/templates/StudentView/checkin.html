@@ -246,15 +246,15 @@
         </div>
 
         {% if session.require_pin %}
-          <label class="step-label" for="pinField">2. Enter 4-digit classroom PIN</label>
+          <label class="step-label" for="pinField">2. Enter {{ session.pin_code|length }}-digit classroom PIN</label>
           <input
             type="text"
             id="pinField"
             name="pin_code"
             class="pin-input"
             inputmode="numeric"
-            maxlength="4"
-            pattern="[0-9]{4}"
+            maxlength="{{ session.pin_code|length }}"
+            pattern="[0-9]{4,6}"
             placeholder="••••"
             autocomplete="one-time-code"
             required

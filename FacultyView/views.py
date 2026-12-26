@@ -631,6 +631,7 @@ def api_start_session(request):
         duration_min = 50
 
     require_pin = str(payload.get("require_pin", "true")).lower() in ("true", "1", "yes", "on")
+    pin_digits = 6 if str(payload.get("pin_digits", "4")) == "6" else 4
     block_dup = str(payload.get("block_duplicate_device", "true")).lower() in ("true", "1", "yes", "on")
 
     course = get_object_or_404(Course, id=course_id)
@@ -661,7 +662,7 @@ def api_start_session(request):
         created_by=request.user.username,
         rotate_interval_sec=rotate_sec if rotate_sec in (0, 15, 20, 30, 60) else 20,
         require_pin=require_pin,
-        pin_code=generate_pin(),
+        pin_code=generate_pin(pin_digits),
         block_duplicate_device=block_dup,
         enable_geofence=enable_geofence,
         latitude=lat,
