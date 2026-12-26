@@ -131,8 +131,10 @@ def build_checkin_url(request, session: AttendanceSession) -> str:
     """Build a LAN-reachable check-in URL matching the active server port."""
     path = reverse("student_checkin", kwargs={"token": session.qr_token})
     host = request.get_host()
-    hostname = host.split(":")[0]
-    port = request.get_port() if ":" in host else str(settings.SERVER_PORT)
+    if ":" in host:
+        hostname, port = host.rsplit(":", 1)
+    else:
+        hostname, port = host, str(settings.SERVER_PORT)
 
     if hostname in ("127.0.0.1", "localhost", "0.0.0.0"):
         lan_ip = detect_local_ip()

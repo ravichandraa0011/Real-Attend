@@ -1,46 +1,292 @@
 <div align="center">
 
-<img src="docs/su-attendance-banner.jpg" alt="Sharnbasva University Smart QR Attendance Platform" width="100%" />
+<img src="docs/su-attendance-banner.jpg" alt="Real-Attend — Sharnbasva University Smart QR Attendance Platform" width="100%" />
 
-# Sharnbasva University — Smart QR Attendance Platform
+# Real-Attend — Smart QR Attendance Platform
 
-**Real-time, anti-proxy classroom attendance platform built for Sharnbasva University, Kalaburagi.**
+**Production-grade, anti-proxy classroom attendance platform built for Sharnbasva University, Kalaburagi.**
 
-Dynamic rotating QR passes &bull; 4-digit classroom PIN &bull; Device fingerprinting &bull; Live projector mode &bull; Official CSV &amp; printable registers &bull; Analytics &amp; shortage alerts
+[![Python](https://img.shields.io/badge/Python-3.11+-0B2545?style=flat-square&logo=python&logoColor=DFA839)](https://www.python.org/)
+[![Django](https://img.shields.io/badge/Django-4.2%2B-134074?style=flat-square&logo=django&logoColor=white)](https://www.djangoproject.com/)
+[![Security](https://img.shields.io/badge/Security-RBAC%20%7C%20PIN%20Lockout%20%7C%20Anti--Proxy-0D7A5F?style=flat-square)](#security--anti-proxy-hardening)
+[![Tests](https://img.shields.io/badge/Tests-13%2F13%20Passing-0D7A5F?style=flat-square)](#running-tests)
+[![Institution](https://img.shields.io/badge/Institution-Sharnbasva%20University-C8962E?style=flat-square)](#)
+
+[Overview](#how-it-works) &bull;
+[Output Screenshots](#output-screenshots) &bull;
+[System Design](#system-design-diagrams) &bull;
+[Security](#security--anti-proxy-hardening) &bull;
+[Quick Start](#quick-start) &bull;
+[API Reference](#routes--api-reference)
 
 </div>
 
 ---
 
-## Why This Platform
+## Overview
 
-Traditional paper registers and static QR attendance tools fail in real classrooms — static links get shared over messaging groups, in-memory trackers lose records on restart, and faculty spend valuable teaching time reconciling proxies.
+Traditional paper registers and static QR attendance apps break down in real classrooms — static links get forwarded over chat groups, in-memory lists vanish on server restart, unprotected dashboards let any student mark themselves present, and faculty lose valuable teaching time hunting proxies.
 
-This platform is architected as a production-ready university attendance suite:
+**Real-Attend** solves every one of those problems in a single, self-hostable Django platform designed for **Sharnbasva University, Kalaburagi**:
 
-- **Faculty Authentication & RBAC** — All faculty consoles, reports, exports, and APIs require authenticated staff sign-in (`/login/`). Unauthenticated requests redirect to sign-in or return `401 Unauthorized`; non-staff users receive `403 Forbidden`.
-- **Dynamic Rotating QR Codes** — Unique session tokens automatically rotate every 15, 20, 30, or 60 seconds with a 12-second grace window so students mid-scan never fail while screenshots immediately expire.
-- **Multi-Layer Anti-Proxy Verification** — Combines a 4-digit classroom PIN (with one-click regeneration and **brute-force lockout** of 60 seconds after 5 failed attempts), client `localStorage` device ID, **signed `HttpOnly` browser cookie**, cohort enrollment verification, and soft IP correlation alerts.
-- **Session Auto-Expiry** — Scheduled classroom windows (`10`, `20`, `50`, or `90` minutes) automatically close sessions so forgotten open links cannot be abused later.
-- **Privacy-Safe UUID Receipts** — Student confirmation receipts use unguessable UUID URLs (`/receipt/<uuid>/`), preventing sequential receipt enumeration.
-- **CSV Formula Injection Protection & Bulk Import** — Attendance exports sanitize leading formula characters (`=`, `+`, `-`, `@`), and faculty can bulk-import entire class rosters via UTF-8 CSV (`/roster/sample-csv/`).
-- **Student Self-Service Portal** — Students can check their own subject-wise attendance and 75% eligibility status at `/my-attendance/`.
-- **Full-Screen Projector Mode** — High-contrast lecture hall display designed for readability across large classrooms, with live check-in ticker, audio chime toggle, countdown bar, and `Esc` exit.
-- **Real-Time Faculty Command Center** — Live polling roster updates, instant USN/name search, status filters (`All`, `Present`, `Absent`, `Flagged`), one-click manual overrides with audit trail (`marked_by`), and bulk session controls.
-- **Database-Backed Persistence** — Every department, course, student, session, and attendance record lives in relational storage (SQLite out of the box, PostgreSQL-ready).
-- **Analytics & Shortage Alerts** — Course-filterable trend charts across sessions plus per-student attendance percentages flagging anyone below the 75% university requirement.
-- **Official Exports & Print Registers** — One-click Excel-compatible UTF-8 CSV exports and print-ready Sharnbasva University attendance registers complete with Faculty & HoD signature blocks.
-- **Automatic LAN IP & Port Detection** — Builds phone-reachable check-in URLs dynamically from the active server port with graceful offline fallback.
+- **Dynamic Rotating QR Passes** — Tokens rotate every 15 / 20 / 30 / 60 seconds with a 12-second grace window so students mid-scan never fail while screenshots immediately expire.
+- **Multi-Layer Anti-Proxy Engine** — Classroom 4-digit PIN (with brute-force lockout + one-click regeneration), signed `HttpOnly` browser cookie (`su_dev_id`), `localStorage` device fingerprint, User-Agent hash, strict cohort enrollment verification, and soft IP correlation alerts.
+- **Protected Faculty Console (RBAC)** — Authenticated staff login (`/login/`), live 2.5s polling roster, search & filters, manual overrides with audit trail (`marked_by`), session auto-expiry windows, and bulk controls.
+- **Lecture Hall Projector Mode** — High-contrast navy & gold full-screen display built for classroom projectors, with oversized QR code, countdown bar, live check-in ticker, Web Audio chime toggle, and `Esc` exit.
+- **Analytics, Shortage Alerts & Exports** — Course-filterable attendance trend chart, `<75%` student shortage warnings, Excel-safe UTF-8 CSV exports (formula-injection protected), bulk CSV student import, and print-ready official Sharnbasva University registers with HoD & Faculty signature blocks.
+- **Student Self-Service Portal** — Students can check subject-wise attendance percentage and exam eligibility anytime at `/my-attendance/`.
+
+---
+
+## Output Screenshots
+
+> Captured directly from the running **Real-Attend** application with seeded Sharnbasva University data (`22CS51`, `3SU22...` USNs).
+
+### 1. Faculty Sign In (`/login/`)
+![Faculty Sign In](docs/screenshots/01-faculty-login.png)
+
+### 2. Live Faculty Command Center (`/`)
+![Live Faculty Dashboard](docs/screenshots/02-faculty-dashboard.png)
+
+### 3. Lecture Hall Projector Mode (`/projector/<session_id>/`)
+![Projector Mode](docs/screenshots/03-projector-mode.png)
+
+### 4. History & Attendance Analytics (`/history/`)
+![History and Analytics](docs/screenshots/04-history-analytics.png)
+
+### 5. Student Roster, CSV Import & 75% Shortage Warnings (`/roster/`)
+![Student Roster and Courses](docs/screenshots/05-roster-courses.png)
+
+### 6. Student Self-Service Attendance Lookup (`/my-attendance/`)
+![Student Self-Service Lookup](docs/screenshots/08-student-self-lookup.png)
+
+### 7. Mobile Student Check-In & Verified Digital Receipt
+<table>
+  <tr>
+    <th align="center">Mobile QR Check-In (<code>/checkin/&lt;token&gt;/</code>)</th>
+    <th align="center">Verified UUID Receipt (<code>/receipt/&lt;uuid&gt;/</code>)</th>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/06-student-checkin-mobile.png" alt="Mobile Student Check-In" width="320" /></td>
+    <td align="center"><img src="docs/screenshots/07-student-receipt-mobile.png" alt="Verified Attendance Receipt" width="320" /></td>
+  </tr>
+</table>
+
+---
+
+## System Design Diagrams
+
+### 1. High-Level System Architecture
+
+```mermaid
+flowchart TB
+    subgraph Clients["Client Layer"]
+        F["Faculty Browser<br/>(Dashboard, History, Roster)"]
+        P["Classroom Projector<br/>(Full-Screen Rotating QR)"]
+        S["Student Smartphone<br/>(Wi-Fi QR Scan & Self-Lookup)"]
+    end
+
+    subgraph Security["Security & Middleware Layer"]
+        MW["Django Security Middleware<br/>CSRF • X-Frame-Options: DENY • nosniff • SameSite=Lax"]
+        AUTH["RBAC Auth Guard<br/>@staff_required / @api_staff_required"]
+        RL["PIN Brute-Force Limiter<br/>(5 attempts -> 60s IP lockout)"]
+    end
+
+    subgraph App["Application Layer (Django 4.2+)"]
+        FV["FacultyView<br/>Sessions • Analytics • Reports • CSV Import/Export"]
+        SV["StudentView<br/>Token Check-In • Anti-Proxy • UUID Receipts • Lookup"]
+        QR["QR & Network Engine<br/>Dynamic PNG Generator • LAN IP & Port Resolver"]
+    end
+
+    subgraph Data["Persistence & State Layer"]
+        DB[("Relational Database<br/>SQLite / PostgreSQL-ready")]
+        CACHE[("Rate-Limit Cache<br/>LocMem / Redis-ready")]
+    end
+
+    F --> MW
+    P --> MW
+    S --> MW
+    MW --> AUTH
+    MW --> RL
+    AUTH --> FV
+    RL --> SV
+    FV --> QR
+    FV --> DB
+    SV --> DB
+    RL --> CACHE
+    QR -.->|"Dynamic PNG + LAN URL"| P
+```
+
+### 2. End-to-End Attendance Check-In Sequence
+
+```mermaid
+sequenceDiagram
+    actor Faculty
+    participant Server as Django Server
+    participant Projector as Projector View
+    actor Student
+    participant DB as Database
+
+    Faculty->>Server: POST /api/sessions/start/ (Course, Room, Rotation, Auto-Expiry)
+    Server->>DB: Create AttendanceSession (qr_token, 4-digit PIN, expires_at)
+    Server-->>Projector: Live QR + PIN + Countdown Bar
+    Note over Server,Projector: Token rotates every 15-60s (12s grace window)
+
+    Student->>Server: Scan QR -> GET /checkin/<token>/
+    Server->>DB: Verify session active, not expired, token valid
+    Server-->>Student: Mobile Roster Search + PIN Input + Signed su_dev_id Cookie
+
+    Student->>Server: POST USN + Classroom PIN + device_id
+    Server->>Server: Check PIN rate-limit lockout
+    Server->>DB: Validate cohort membership & PIN match
+    Server->>DB: Check device_hash / cookie_hash / IP signals
+    alt Proxy detected & strict lock enabled
+        Server-->>Student: Reject submission (duplicate device)
+    else Accepted (clean or soft-flagged)
+        Server->>DB: Atomic insert AttendanceRecord (receipt_code UUID)
+        Server-->>Student: Redirect -> /receipt/<uuid>/
+        Projector->>Server: Poll GET /api/sessions/<id>/state/ (every 2s)
+        Server-->>Projector: Updated count, % & live check-in chime
+    end
+```
+
+### 3. Anti-Proxy Verification & Risk Decision Flow
+
+```mermaid
+flowchart TD
+    A["Student submits USN + PIN"] --> B{"IP locked out?<br/>(>=5 failed PINs)"}
+    B -- Yes --> X1["Block for 60s"]
+    B -- No --> C{"Session active &<br/>not expired?"}
+    C -- No --> X2["Reject: Closed / Expired"]
+    C -- Yes --> D{"QR token valid?<br/>(current or 12s grace)"}
+    D -- No --> X3["Reject: Scan latest QR"]
+    D -- Yes --> E{"PIN correct?<br/>(if required)"}
+    E -- No --> E1["Increment failure counter"] --> X4["Show remaining attempts"]
+    E -- Yes --> F{"USN belongs to<br/>course cohort?"}
+    F -- No --> X5["Reject: Not enrolled"]
+    F -- Yes --> G{"Already marked<br/>in this session?"}
+    G -- Yes --> R1["Return existing UUID receipt"]
+    G -- No --> H{"Same device_hash OR<br/>signed HttpOnly cookie?"}
+    H -- Yes --> I{"Strict block<br/>enabled?"}
+    I -- Yes --> X6["Block duplicate device"]
+    I -- No --> F1["Save + Flag Proxy Alert<br/>(Shared device/browser)"]
+    H -- No --> J{">2 USNs from same<br/>non-loopback IP?"}
+    J -- Yes --> F2["Save + Soft Flag<br/>(Shared IP warning)"]
+    J -- No --> OK["Save Verified Record<br/>(Clean QR Check-In)"]
+    F1 --> R2["Issue UUID Receipt"]
+    F2 --> R2
+    OK --> R2
+```
+
+### 4. Database Entity-Relationship (ER) Diagram
+
+```mermaid
+erDiagram
+    BRANCH ||--o{ STUDENT : enrolls
+    YEAR ||--o{ STUDENT : classifies
+    SECTION ||--o{ STUDENT : groups
+    BRANCH ||--o{ COURSE : owns
+    YEAR ||--o{ COURSE : schedules
+    SECTION ||--o{ COURSE : targets
+    COURSE ||--o{ ATTENDANCE_SESSION : hosts
+    ATTENDANCE_SESSION ||--o{ ATTENDANCE_RECORD : logs
+    STUDENT ||--o{ ATTENDANCE_RECORD : submits
+
+    BRANCH {
+        int id PK
+        string code UK
+        string name
+    }
+    YEAR {
+        int id PK
+        int year UK
+    }
+    SECTION {
+        int id PK
+        string section UK
+    }
+    STUDENT {
+        string s_roll PK "USN"
+        string s_fname
+        string s_lname
+        string email
+        bool is_active
+        datetime created_at
+    }
+    COURSE {
+        int id PK
+        string code UK
+        string name
+        string faculty_name
+        int credits
+    }
+    ATTENDANCE_SESSION {
+        uuid id PK
+        string room
+        datetime started_at
+        datetime expires_at
+        datetime ended_at
+        bool is_active
+        string qr_token UK
+        string previous_qr_token
+        int rotate_interval_sec
+        string pin_code
+        bool require_pin
+        bool block_duplicate_device
+        string created_by
+    }
+    ATTENDANCE_RECORD {
+        int id PK
+        uuid receipt_code UK
+        datetime marked_at
+        string method "qr | manual"
+        string status "present | late"
+        string marked_by
+        string ip_address
+        string device_hash
+        string cookie_hash
+        bool is_flagged
+        string flag_reason
+    }
+```
+
+---
+
+## How It Works
+
+1. **Faculty launches a session** from `/` after signing in at `/login/`. Choose course, lecture hall, QR rotation interval (`15s`–`60s` or static), auto-close window (`10`–`90` min), PIN requirement, and whether duplicate devices should be flagged or strictly blocked.
+2. **Projector Mode displays the live pass** (`/projector/<session_id>/`). Students connected to campus Wi-Fi scan the high-contrast QR code, which automatically encodes the host's LAN IP and active port.
+3. **Students check in in under 5 seconds** on mobile (`/checkin/<token>/`): search their USN/name, tap to select, enter the 4-digit classroom PIN, and receive a tamper-safe digital confirmation receipt (`/receipt/<uuid>/`).
+4. **Real-time monitoring & anti-proxy review**: Newly verified check-ins stream into both the Faculty Console and Projector Mode automatically (optional sound chime on the projector). Any shared-device or shared-IP anomalies are highlighted for immediate faculty review.
+5. **Reporting & student transparency**: Export Excel-safe CSV sheets, print official registers with Faculty & HoD signature lines, analyze subject-wise trends on `/history/`, import full rosters via CSV on `/roster/`, and let students track their own attendance at `/my-attendance/`.
+
+---
+
+## Security & Anti-Proxy Hardening
+
+| Threat | Mitigation |
+| --- | --- |
+| Unauthorized faculty access | Staff-only RBAC on all views (`302` → `/login/`) and APIs (`401` / `403`) |
+| Screenshot sharing in chat groups | Dynamic token rotation (15–60s) with 12-second grace window |
+| 4-digit PIN brute forcing | Cache-backed rate limiter: 5 failed attempts → 60s IP lockout + PIN regeneration |
+| `localStorage` wipe proxy bypass | Dual fingerprint: `localStorage` UUID + signed `HttpOnly` cookie (`su_dev_id`) |
+| Cross-branch USN spoofing | Strict cohort check against `session.course.eligible_students()` |
+| Receipt ID enumeration | Non-sequential UUID receipt URLs (`/receipt/<uuid>/`) |
+| CSV formula injection (CWE-1236) | Prefix sanitization (`=`, `+`, `-`, `@`, `\t`, `\r`) on all CSV exports |
+| Stored XSS in dynamic views | HTML escaping across all client-side JS templates |
+| Concurrent double-tap crash | `transaction.atomic()` + `IntegrityError` fallback to existing receipt |
+| Forgotten open sessions | Scheduled auto-expiry (`expires_at`) enforced on every request |
+| Browser framing / MIME sniffing | `X-Frame-Options: DENY`, `nosniff`, `SameSite=Lax`, `same-origin` referrer |
 
 ---
 
 ## Quick Start
 
-### 1. Clone Your Repository
+### 1. Clone the Repository
 
 ```bash
-git clone <YOUR_GITHUB_REPOSITORY_URL>
-cd QR-Attendance-System
+git clone https://github.com/ravichandraa0011/Real-Attend.git
+cd Real-Attend
 ```
 
 ### 2. Install Dependencies
@@ -49,44 +295,36 @@ cd QR-Attendance-System
 pip install -r requirements.txt
 ```
 
-### 3. Initialize & Seed the Database
+### 3. Migrate & Seed Demo Data
 
 ```bash
 python manage.py migrate
 python manage.py seed_university
 ```
 
-The `seed_university` command populates realistic Sharnbasva University departments (`CSE`, `AI&DS`, `ECE`, `EEE`, `ME`, `CIVIL`, `CSD`), courses, 32 students (`3SU22...` USNs), 6 historical sessions, and 1 live demo session so you can explore the full platform immediately.
+This creates realistic Sharnbasva University departments (`CSE`, `AI&DS`, `ECE`, `EEE`, `ME`, `CIVIL`, `CSD`), 5 courses, 32 students (`3SU22...` USNs), 6 historical sessions, 1 active live session, and a demo faculty account.
 
-To start with a fresh admin account for `/admin/`:
-
-```bash
-python manage.py createsuperuser
-```
-
-### 4. Run the Server
+### 4. Start the Server
 
 ```bash
 python manage.py runserver 0.0.0.0:8080
 ```
 
-Open your browser at **`http://localhost:8080`** (or **`http://127.0.0.1:8080`**) and sign in to the Faculty Console:
+Open **`http://localhost:8080`** and sign in at `/login/`:
 
 | Role | Username | Password |
 | --- | --- | --- |
-| Demo Faculty (created by `seed_university`) | `faculty` | `SU@Faculty2026` |
+| Demo Faculty (from `seed_university`) | `faculty` | `SU@Faculty2026` |
 
-> **Security note:** Change the default demo password before deploying to a live campus network (`python manage.py changepassword faculty`).
-
-> **Port configuration:** The platform automatically matches the port you pass to `runserver`. You can also set the `PORT` environment variable (default `8080`).
+> Change the demo password before live campus deployment: `python manage.py changepassword faculty`.
 
 ### Windows Firewall (For Campus Wi-Fi Scanning)
 
-If students on the same Wi-Fi cannot reach your machine, allow inbound TCP traffic on port `8080` in **Windows Defender Firewall → Advanced Settings → Inbound Rules → New Rule → Port → TCP 8080 → Allow the connection**.
+To let smartphones on the same Wi-Fi scan and connect, allow inbound **TCP port `8080`** in **Windows Defender Firewall → Advanced Settings → Inbound Rules → New Rule → Port → TCP `8080` → Allow the connection**.
 
 ---
 
-## Key Routes
+## Routes & API Reference
 
 | Route | Access | Description |
 | --- | --- | --- |
@@ -123,26 +361,30 @@ If students on the same Wi-Fi cannot reach your machine, allow inbound TCP traff
 ## Project Structure
 
 ```text
-QR_Attendance_System/      # Settings, env configuration, URL routing, WSGI/ASGI
-FacultyView/               # Core models, seed command, APIs, dashboards & reports
-  management/commands/     # `seed_university` demo data generator
-  static/FacultyView/      # Design system CSS & generated QR fallback
-  templates/FacultyView/   # Console, projector, history, roster, print report
-StudentView/               # Token validation, anti-proxy check-in & receipts
-  templates/StudentView/   # Mobile check-in, verified receipt & status pages
-templates/                 # Shared base shell & institutional header
-docs/                      # Brand visual assets
+Real-Attend/
+├── QR_Attendance_System/      # Settings, env config, security headers, URL routing
+├── FacultyView/               # Core models, seed command, RBAC, APIs & reports
+│   ├── management/commands/   # `seed_university` demo data generator
+│   ├── static/FacultyView/    # Design system CSS & generated QR fallback
+│   └── templates/FacultyView/ # Login, console, projector, history, roster, report
+├── StudentView/               # Token validation, anti-proxy engine & receipts
+│   └── templates/StudentView/ # Mobile check-in, UUID receipt, self-lookup & status
+├── templates/                 # Shared institutional base shell
+├── docs/                      # Banner visual & captured application screenshots
+│   └── screenshots/
+├── manage.py
+└── requirements.txt
 ```
 
 ---
 
-## Environment Variables (Optional / Production)
+## Environment Variables (Production)
 
 | Variable | Default | Description |
 | --- | --- | --- |
 | `PORT` | `8080` | Default server port for QR URLs and CSRF origins |
 | `DJANGO_SECRET_KEY` | dev key | Strong secret key for production deployments |
-| `DJANGO_DEBUG` | `True` | Set to `False` in production |
+| `DJANGO_DEBUG` | `True` | Set to `False` in production (enables secure cookies & HSTS) |
 | `DJANGO_ALLOWED_HOSTS` | local + LAN IP | Comma-separated extra hostnames/domains |
 | `DJANGO_CSRF_TRUSTED_ORIGINS` | local + LAN URL | Comma-separated HTTPS/custom origin URLs |
 
@@ -151,11 +393,15 @@ docs/                      # Brand visual assets
 ## Running Tests
 
 ```bash
-python manage.py test
+python manage.py check
+python manage.py test -v 2
 ```
+
+Includes **13 automated security and functional tests** covering RBAC redirects/`401`/`403`, token rotation + grace window, auto-expiry, cohort enforcement, PIN brute-force lockout, signed-cookie + `localStorage` proxy detection, UUID receipt privacy, CSV formula injection neutralization, CSV bulk import, PIN regeneration, and student self-lookup.
 
 ---
 
-## Ownership
+## Maintainer
 
 Built and maintained for **Sharnbasva University, Kalaburagi, Karnataka**.
+Repository: [github.com/ravichandraa0011/Real-Attend](https://github.com/ravichandraa0011/Real-Attend)
