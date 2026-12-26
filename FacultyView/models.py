@@ -219,7 +219,11 @@ class AttendanceSession(models.Model):
 
     @property
     def present_count(self) -> int:
-        return self.records.count()
+        return self.records.exclude(status=AttendanceRecord.STATUS_PENDING).count()
+
+    @property
+    def pending_count(self) -> int:
+        return self.records.filter(status=AttendanceRecord.STATUS_PENDING).count()
 
     @property
     def flagged_count(self) -> int:
@@ -247,10 +251,12 @@ class AttendanceRecord(models.Model):
     STATUS_PRESENT = "present"
     STATUS_LATE = "late"
     STATUS_EXCUSED = "excused"
+    STATUS_PENDING = "pending"
     STATUS_CHOICES = [
         (STATUS_PRESENT, "Present"),
         (STATUS_LATE, "Late"),
         (STATUS_EXCUSED, "Approved OD/Leave"),
+        (STATUS_PENDING, "Pending Verification"),
     ]
 
     receipt_code = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)

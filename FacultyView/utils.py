@@ -270,7 +270,10 @@ def serialize_session_state(request, session: AttendanceSession) -> dict:
     records_qs = list(session.records.select_related("student", "student__s_branch").order_by("-marked_at"))
     records_by_roll = {r.student_id: r for r in records_qs}
 
-    present_count = len(records_qs)
+    # Exclude pending (unconfirmed flagged) records from attendance percentage
+    confirmed_statuses = ("present", "late", "excused")
+    present_count = sum(1 for r in records_qs if r.status in confirmed_statuses)
+    pending_count = sum(1 for r in records_qs if r.status == "pending")
     total_eligible = len(eligible_qs)
     flagged_count = sum(1 for r in records_qs if r.is_flagged)
     pct = round((present_count / total_eligible) * 100, 1) if total_eligible else 0.0
@@ -278,6 +281,7 @@ def serialize_session_state(request, session: AttendanceSession) -> dict:
     roster = []
     for student in eligible_qs:
         rec = records_by_roll.get(student.s_roll)
+        is_confirmed = rec is not None and rec.status in confirmed_statuses
         roster.append(
             {
                 "roll": student.s_roll,
@@ -285,7 +289,7 @@ def serialize_session_state(request, session: AttendanceSession) -> dict:
                 "branch": student.s_branch.code,
                 "year": student.s_year.year,
                 "section": student.s_section.section,
-                "present": rec is not None,
+                "present": is_confirmed,
                 "status": rec.status if rec else "absent",
                 "method": rec.method if rec else None,
                 "marked_by": rec.marked_by if rec else "",
@@ -333,6 +337,7 @@ def serialize_session_state(request, session: AttendanceSession) -> dict:
         "geofence_radius_m": session.geofence_radius_m,
         "enforce_geofence": session.enforce_geofence,
         "present_count": present_count,
+        "pending_count": pending_count,
         "absent_count": max(0, total_eligible - present_count),
         "total_eligible": total_eligible,
         "flagged_count": flagged_count,

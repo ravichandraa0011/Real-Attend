@@ -180,11 +180,15 @@ def student_checkin(request, token: str):
 
                     late_mins = getattr(settings, "LATE_THRESHOLD_MINUTES", 15)
                     minutes_since_start = (timezone.now() - session.started_at).total_seconds() / 60
-                    status = (
-                        AttendanceRecord.STATUS_LATE
-                        if minutes_since_start > late_mins
-                        else AttendanceRecord.STATUS_PRESENT
-                    )
+                    if is_flagged:
+                        # Flagged records stay pending until faculty confirms
+                        status = AttendanceRecord.STATUS_PENDING
+                    else:
+                        status = (
+                            AttendanceRecord.STATUS_LATE
+                            if minutes_since_start > late_mins
+                            else AttendanceRecord.STATUS_PRESENT
+                        )
 
                     try:
                         with transaction.atomic():

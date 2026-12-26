@@ -184,7 +184,7 @@ def history_view(request):
             "course", "course__branch", "course__year", "course__section"
         )
         .annotate(
-            records_count=Count("records"),
+            records_count=Count("records", filter=~Q(records__status=AttendanceRecord.STATUS_PENDING)),
             flagged_total=Count("records", filter=Q(records__is_flagged=True)),
         )
         .order_by("-started_at")
@@ -471,9 +471,9 @@ def _build_roster_context(request, error="", notice=""):
         key = (s.course.branch_id, s.course.year_id, s.course.section_id)
         sessions_by_cohort[key] += 1
 
-    # Cohort-accurate attendance count (avoids mismatch if a student changed sections)
+    # Cohort-accurate confirmed attendance count (pending records excluded until confirmed)
     attended_by_key = defaultdict(int)
-    for row in AttendanceRecord.objects.select_related("session__course").values(
+    for row in AttendanceRecord.objects.exclude(status=AttendanceRecord.STATUS_PENDING).select_related("session__course").values(
         "student_id",
         "session__course__branch_id",
         "session__course__year_id",
@@ -784,7 +784,14 @@ def api_toggle_student(request, session_id):
         return JsonResponse({"error": "Student does not belong to this course cohort."}, status=400)
 
     existing = AttendanceRecord.objects.filter(session=session, student=student).first()
-    if desired in (AttendanceRecord.STATUS_PRESENT, AttendanceRecord.STATUS_LATE):
+    if desired == "confirm":
+        if not existing:
+            return JsonResponse({"error": "No record to confirm."}, status=404)
+        existing.status = AttendanceRecord.STATUS_PRESENT
+        existing.marked_by = request.user.username
+        existing.save(update_fields=["status", "marked_by"])
+        action = "confirmed"
+    elif desired in (AttendanceRecord.STATUS_PRESENT, AttendanceRecord.STATUS_LATE):
         if existing:
             existing.status = desired
             existing.method = AttendanceRecord.METHOD_MANUAL

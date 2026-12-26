@@ -392,10 +392,14 @@
 
     tbody.innerHTML = filtered.map((row) => {
       let statusBadge = `<span class="badge badge-absent">Absent</span>`;
-      if (row.present) {
+      if (row.status === "pending") {
+        statusBadge = `<span class="badge badge-late">Pending</span>`;
+      } else if (row.present) {
         statusBadge = row.status === "late"
           ? `<span class="badge badge-late">Late</span>`
-          : `<span class="badge badge-present">Present</span>`;
+          : row.status === "excused"
+            ? `<span class="badge badge-method">OD/Leave</span>`
+            : `<span class="badge badge-present">Present</span>`;
       }
       if (row.is_flagged) {
         statusBadge += ` <span class="badge badge-flagged" title="${escapeHtml(row.flag_reason)}">Proxy Alert</span>`;
@@ -404,6 +408,10 @@
       const methodBadge = row.method
         ? `<span class="badge badge-method">${row.method === "qr" ? "QR" : "Manual"}</span>`
         : `<span class="student-meta">—</span>`;
+
+      const confirmBtn = row.status === "pending"
+        ? `<button type="button" class="btn btn-success-soft btn-sm" data-confirm-roll="${escapeHtml(row.roll)}" style="margin-right:4px; padding:4px 9px; font-size:11.5px;">Confirm</button>`
+        : "";
 
       return `
         <tr class="${row.is_flagged ? "row-flagged" : ""}">
@@ -416,6 +424,7 @@
           <td class="mono student-meta">${row.marked_at ? escapeHtml(row.marked_at) : "—"}</td>
           <td>${methodBadge}</td>
           <td style="text-align:right; white-space:nowrap;">
+            ${confirmBtn}
             <button type="button" class="btn btn-outline btn-sm" data-late-roll="${escapeHtml(row.roll)}" title="Mark as Late" style="margin-right:4px; padding:4px 9px; font-size:11.5px;">
               Late
             </button>
@@ -432,6 +441,9 @@
     });
     tbody.querySelectorAll("[data-late-roll]").forEach((btn) => {
       btn.addEventListener("click", () => setStudentStatus(btn.dataset.lateRoll, "late"));
+    });
+    tbody.querySelectorAll("[data-confirm-roll]").forEach((btn) => {
+      btn.addEventListener("click", () => setStudentStatus(btn.dataset.confirmRoll, "confirm"));
     });
   }
 
