@@ -108,10 +108,24 @@
       const statusEl = document.getElementById("scanStatus");
       const video = document.getElementById("cam");
 
+      function safeNavigateCheckin(raw) {
+        try {
+          const parsed = new URL(raw, window.location.origin);
+          const sameOrigin = parsed.origin === window.location.origin;
+          const validPath = /^\/checkin\/[A-Za-z0-9_-]{6,64}\/?$/.test(parsed.pathname);
+          if (sameOrigin && validPath) {
+            window.location.href = parsed.pathname;
+            return true;
+          }
+        } catch (_) {}
+        statusEl.textContent = "Blocked unsafe link. Only valid same-origin /checkin/ QR codes are allowed.";
+        return false;
+      }
+
       document.getElementById("manualForm").addEventListener("submit", (e) => {
         e.preventDefault();
         const url = document.getElementById("manualUrl").value.trim();
-        if (url) window.location.href = url;
+        if (url) safeNavigateCheckin(url);
       });
 
       async function startScanner() {
@@ -129,10 +143,11 @@
               try {
                 const codes = await detector.detect(video);
                 if (codes.length && codes[0].rawValue) {
-                  statusEl.textContent = "QR detected! Opening check-in...";
-                  stream.getTracks().forEach((t) => t.stop());
-                  window.location.href = codes[0].rawValue;
-                  return;
+                  if (safeNavigateCheckin(codes[0].rawValue)) {
+                    statusEl.textContent = "QR detected! Opening check-in...";
+                    stream.getTracks().forEach((t) => t.stop());
+                    return;
+                  }
                 }
               } catch (_) {}
               requestAnimationFrame(loop);
