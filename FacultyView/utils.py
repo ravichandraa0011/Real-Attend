@@ -26,18 +26,22 @@ def haversine_meters(lat1: float, lon1: float, lat2: float, lon2: float) -> floa
 
 
 def attendance_recovery_plan(attended: int, total: int, threshold_pct: int = 75) -> dict:
-    """Calculate exact consecutive classes needed to reach threshold, or safe classes skippable."""
-    t = threshold_pct / 100.0
+    """Exact integer arithmetic for threshold recovery / safe buffer (no float rounding drift)."""
     if total <= 0:
         return {"percentage": 100.0, "is_shortage": False, "classes_needed": 0, "safe_to_miss": 0}
     pct = round((attended / total) * 100, 1)
-    if pct < threshold_pct:
-        # Solve (attended + k) / (total + k) >= t  =>  k >= (t * total - attended) / (1 - t)
-        needed = max(0, math.ceil((t * total - attended) / (1.0 - t)))
-        return {"percentage": pct, "is_shortage": True, "classes_needed": needed, "safe_to_miss": 0}
-    # Solve attended / (total + b) >= t  =>  b <= (attended / t) - total
-    bunk = max(0, math.floor((attended / t) - total))
-    return {"percentage": pct, "is_shortage": False, "classes_needed": 0, "safe_to_miss": bunk}
+    # Exact check: attended * 100 < threshold_pct * total
+    if attended * 100 < threshold_pct * total:
+        # (attended + k) * 100 >= threshold_pct * (total + k)
+        # => k * (100 - threshold_pct) >= threshold_pct * total - 100 * attended
+        num = threshold_pct * total - 100 * attended
+        den = 100 - threshold_pct
+        needed = (num + den - 1) // den  # exact integer ceiling
+        return {"percentage": pct, "is_shortage": True, "classes_needed": max(0, needed), "safe_to_miss": 0}
+    # Exact safe buffer: attended * 100 >= threshold_pct * (total + b)
+    # => b <= (100 * attended - threshold_pct * total) // threshold_pct
+    bunk = (100 * attended - threshold_pct * total) // threshold_pct
+    return {"percentage": pct, "is_shortage": False, "classes_needed": 0, "safe_to_miss": max(0, bunk)}
 
 
 def log_audit(request, action: str, target: str = "", details: str = "") -> None:
@@ -85,14 +89,16 @@ def csv_safe(value) -> str:
 
 
 def staff_required(view_func):
-    """Require an authenticated staff/faculty user for dashboard views."""
+    """Require an authenticated staff/faculty user and prevent caching of sensitive views."""
     @wraps(view_func)
     def _wrapped(request, *args, **kwargs):
         if not request.user.is_authenticated:
             return redirect_to_login(request.get_full_path(), settings.LOGIN_URL)
         if not request.user.is_staff:
             return HttpResponseForbidden("Faculty access required.")
-        return view_func(request, *args, **kwargs)
+        response = view_func(request, *args, **kwargs)
+        response["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+        return response
     return _wrapped
 
 
@@ -241,15 +247,19 @@ def clear_pin_failures(session_id, identifier: str) -> None:
 
 
 def build_checkin_url(request, session: AttendanceSession) -> str:
-    """Build a LAN-reachable check-in URL matching the active server port."""
+    """Build check-in URL: PUBLIC_BASE_URL (https) in prod, request host fallback, LAN IP only in DEBUG."""
     path = reverse("student_checkin", kwargs={"token": session.qr_token})
+    public_base = getattr(settings, "PUBLIC_BASE_URL", "").rstrip("/")
+    if public_base:
+        return f"{public_base}{path}"
+
     host = request.get_host()
     if ":" in host:
         hostname, port = host.rsplit(":", 1)
     else:
         hostname, port = host, str(settings.SERVER_PORT)
 
-    if hostname in ("127.0.0.1", "localhost", "0.0.0.0"):
+    if settings.DEBUG and hostname in ("127.0.0.1", "localhost", "0.0.0.0"):
         lan_ip = detect_local_ip()
         scheme = "https" if request.is_secure() else "http"
         return f"{scheme}://{lan_ip}:{port}{path}"

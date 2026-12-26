@@ -108,9 +108,10 @@ Traditional classroom attendance systems suffer from five critical real-world fa
    - Random 4-digit `pin_code` (`secrets.randbelow(9000) + 1000`)
    - Scheduled `expires_at` (`started_at + duration_minutes`)
    - Optional GPS coordinates (`latitude`, `longitude`, `geofence_radius_m`, `enforce_geofence`)
-4. The QR URL resolves dynamically using the host's LAN IPv4 address (cached 60s) and active server port (default `8080`):
+4. The QR URL resolves from `PUBLIC_BASE_URL` over **HTTPS** in cloud production (never the container IP). In local development (`DJANGO_DEBUG=True`), it uses the host's LAN IPv4 address (cached 60s) and active server port (default `8080`):
    ```text
-   http://<LAN_IP>:8080/checkin/<qr_token>/
+   Production: https://<PUBLIC_BASE_URL>/checkin/<qr_token>/
+   Local dev:  http://<LAN_IP>:8080/checkin/<qr_token>/
    ```
 5. Every `15`–`60` seconds, the server rotates `qr_token` → moves the old token into `previous_qr_token` with a **12-second grace window** so students already tapping Submit right as the QR refreshes never fail.
 6. The Faculty Dashboard & Projector poll `/api/sessions/<id>/state/` using `If-None-Match` (`ETag`). Unchanged state returns **`HTTP 304` (0 bytes)**.
@@ -210,7 +211,7 @@ sequenceDiagram
 
 ```mermaid
 flowchart TD
-    A["POST /checkin/<token>/"] --> B{"IP locked out?<br/>(>=5 wrong PINs)"}
+    A["POST /checkin/token/"] --> B{"IP locked out?<br/>(>=5 wrong PINs)"}
     B -- Yes --> X1["Block 60s"]
     B -- No --> C{"Session active &<br/>not expired?"}
     C -- No --> X2["Closed / Expired"]
@@ -564,7 +565,7 @@ python manage.py runserver 0.0.0.0:8080
 Or simply double-click **`start_real_attend.bat`** on Windows.
 
 ### Cloud Deployment (Render Blueprint)
-Connect `https://github.com/ravichandraa0011/Real-Attend` to Render — `render.yaml` automatically installs `requirements.txt` + `requirements.prod.txt`, runs `migrate` + `collectstatic`, starts `gunicorn`, configures `/api/health/` health checks, enables WhiteNoise static serving, and generates a strong `DJANGO_SECRET_KEY`.
+Connect `https://github.com/ravichandraa0011/Real-Attend` to Render — `render.yaml` automatically installs `requirements.txt` + `requirements.prod.txt`, runs `migrate` + `collectstatic`, starts `gunicorn` over HTTPS, configures `/api/health/` health checks, enables WhiteNoise static serving, connects PostgreSQL via `DATABASE_URL`, and uses `PUBLIC_BASE_URL` for QR check-in links. Always set `DJANGO_DEBUG=False`, `DJANGO_SESSION_COOKIE_SECURE=True`, `DJANGO_CSRF_COOKIE_SECURE=True`, and a strong `DJANGO_SECRET_KEY`.
 
 ---
 

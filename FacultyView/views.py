@@ -1068,8 +1068,9 @@ def pwa_manifest(request):
 @require_GET
 def pwa_service_worker(request):
     sw = """
-const CACHE = 'real-attend-v1';
-self.addEventListener('install', (e) => {
+const CACHE = 'real-attend-v2';
+const DYNAMIC_PREFIXES = ['/api/', '/checkin/', '/receipt/', '/admin/', '/login/', '/student-login/', '/my-attendance/', '/leave/', '/leaves/', '/audit/', '/projector/', '/sessions/', '/students/', '/history/', '/roster/'];
+self.addEventListener('install', () => {
   self.skipWaiting();
 });
 self.addEventListener('activate', (e) => {
@@ -1078,6 +1079,9 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
   const url = new URL(e.request.url);
+  if (DYNAMIC_PREFIXES.some((p) => url.pathname.startsWith(p)) || url.pathname === '/') {
+    return; // Never cache dynamic or authenticated routes
+  }
   if (url.pathname.startsWith('/static/')) {
     e.respondWith(
       caches.open(CACHE).then((c) =>

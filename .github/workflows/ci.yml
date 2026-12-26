@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test-and-audit:
+    runs-on: ubuntu-latest
+    env:
+      DJANGO_DEBUG: "False"
+      DJANGO_SECRET_KEY: "ci-only-strong-random-key-not-for-production-0123456789abcdef"
+      DJANGO_ALLOWED_HOSTS: "localhost,127.0.0.1,testserver"
+      DJANGO_SESSION_COOKIE_SECURE: "True"
+      DJANGO_CSRF_COOKIE_SECURE: "True"
+      DJANGO_USE_LOCMEM_CACHE: "True"
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: |
+          pip install --upgrade pip
+          pip install -r requirements.txt pip-audit
+
+      - name: Run migrations & Django deploy checks
+        run: |
+          python manage.py migrate --noinput
+          python manage.py check --deploy --fail-level WARNING
+
+      - name: Run automated test suite
+        run: python manage.py test -v 2
+
+      - name: Audit dependencies for known vulnerabilities
+        run: pip-audit -r requirements.txt
