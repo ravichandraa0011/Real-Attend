@@ -653,7 +653,10 @@ def api_start_session(request):
     except (ValueError, TypeError):
         lat, lon, radius_m = None, None, 100
     if enable_geofence and (lat is None or lon is None):
-        enable_geofence = False
+        return JsonResponse(
+            {"error": "Classroom GPS latitude and longitude are required when geofencing is enabled."},
+            status=400,
+        )
 
     session = AttendanceSession.objects.create(
         course=course,

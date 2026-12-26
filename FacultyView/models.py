@@ -311,6 +311,7 @@ class AttendanceRecord(models.Model):
     marked_by = models.CharField(max_length=80, blank=True, default="qr-self")
     ip_address = models.GenericIPAddressField(null=True, blank=True)
     distance_m = models.FloatField(null=True, blank=True)
+    gps_accuracy_m = models.FloatField(null=True, blank=True)
     device_hash = models.CharField(max_length=64, blank=True, default="", db_index=True)
     cookie_hash = models.CharField(max_length=64, blank=True, default="", db_index=True)
     is_flagged = models.BooleanField(default=False, db_index=True)

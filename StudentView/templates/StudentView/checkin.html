@@ -221,6 +221,7 @@
         <input type="hidden" name="device_id" id="deviceIdField" />
         <input type="hidden" name="latitude" id="latField" />
         <input type="hidden" name="longitude" id="lonField" />
+        <input type="hidden" name="accuracy" id="accField" />
 
         <label class="step-label" for="studentSearch">
           1. Select your name and USN
@@ -300,6 +301,7 @@
           (pos) => {
             document.getElementById("latField").value = pos.coords.latitude;
             document.getElementById("lonField").value = pos.coords.longitude;
+            document.getElementById("accField").value = pos.coords.accuracy;
           },
           () => {},
           { enableHighAccuracy: true, timeout: 6000 }

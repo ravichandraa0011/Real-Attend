@@ -146,31 +146,55 @@ def student_checkin(request, token: str):
                         .count()
                     )
 
-                # Optional classroom GPS geofence check
+                # Classroom GPS geofence check (fail-closed when enforcement is on)
                 distance_m = None
+                gps_accuracy_m = None
                 geo_flag = ""
                 geo_blocked = False
-                if session.enable_geofence and session.latitude is not None and session.longitude is not None:
-                    raw_lat = request.POST.get("latitude", "").strip()
-                    raw_lon = request.POST.get("longitude", "").strip()
-                    if raw_lat and raw_lon:
-                        try:
-                            s_lat, s_lon = float(raw_lat), float(raw_lon)
-                            distance_m = haversine_meters(session.latitude, session.longitude, s_lat, s_lon)
-                            if distance_m > session.geofence_radius_m:
-                                if session.enforce_geofence:
-                                    geo_blocked = True
-                                    error = f"You are {int(distance_m)}m away from the classroom (allowed radius: {session.geofence_radius_m}m)."
-                                else:
-                                    geo_flag = f"Outside classroom radius ({int(distance_m)}m > {session.geofence_radius_m}m)"
-                        except ValueError:
-                            geo_flag = "Invalid GPS coordinates submitted"
-                    else:
+                max_acc = getattr(settings, "GPS_MAX_ACCURACY_M", 50)
+                if session.enable_geofence:
+                    if session.latitude is None or session.longitude is None:
                         if session.enforce_geofence:
                             geo_blocked = True
-                            error = "Location verification is required for this class. Please allow GPS access and retry."
+                            error = "Classroom geofence coordinates are not configured. Contact your faculty."
                         else:
-                            geo_flag = "GPS location not provided"
+                            geo_flag = "Classroom GPS coordinates missing"
+                    else:
+                        raw_lat = request.POST.get("latitude", "").strip()
+                        raw_lon = request.POST.get("longitude", "").strip()
+                        raw_acc = request.POST.get("accuracy", "").strip()
+                        if raw_lat and raw_lon:
+                            try:
+                                s_lat, s_lon = float(raw_lat), float(raw_lon)
+                                if raw_acc:
+                                    gps_accuracy_m = max(0.0, float(raw_acc))
+                                distance_m = haversine_meters(session.latitude, session.longitude, s_lat, s_lon)
+                                if gps_accuracy_m is not None and gps_accuracy_m > max_acc:
+                                    if session.enforce_geofence:
+                                        geo_blocked = True
+                                        error = f"GPS accuracy too low (±{int(gps_accuracy_m)}m > {max_acc}m). Move near a window or retry."
+                                    else:
+                                        geo_flag = f"Low GPS accuracy (±{int(gps_accuracy_m)}m)"
+                                else:
+                                    effective_radius = session.geofence_radius_m + (gps_accuracy_m or 0.0)
+                                    if distance_m > effective_radius:
+                                        if session.enforce_geofence:
+                                            geo_blocked = True
+                                            error = f"You are {int(distance_m)}m away from the classroom (allowed: {int(effective_radius)}m)."
+                                        else:
+                                            geo_flag = f"Outside classroom radius ({int(distance_m)}m > {int(effective_radius)}m)"
+                            except ValueError:
+                                if session.enforce_geofence:
+                                    geo_blocked = True
+                                    error = "Invalid GPS coordinates submitted."
+                                else:
+                                    geo_flag = "Invalid GPS coordinates submitted"
+                        else:
+                            if session.enforce_geofence:
+                                geo_blocked = True
+                                error = "Location verification is required for this class. Please allow GPS access and retry."
+                            else:
+                                geo_flag = "GPS location not provided"
 
                 if geo_blocked:
                     pass
@@ -210,6 +234,7 @@ def student_checkin(request, token: str):
                                 marked_by="qr-self",
                                 ip_address=ip_addr,
                                 distance_m=distance_m,
+                                gps_accuracy_m=gps_accuracy_m,
                                 device_hash=device_hash,
                                 cookie_hash=cookie_hash,
                                 is_flagged=is_flagged,
