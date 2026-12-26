@@ -236,8 +236,10 @@ def build_checkin_url(request, session: AttendanceSession) -> str:
     return request.build_absolute_uri(path)
 
 
-def generate_qr_png_bytes(url: str, fill_color: str = "#0B2545", back_color: str = "#FFFFFF") -> bytes:
-    cache_key = f"su_qr_png:{hash_value(url + '|' + fill_color + '|' + back_color)}"
+def generate_qr_png_bytes(url: str, fill_color: str = "#0B2545", back_color: str = "#FFFFFF", cache_token: str = "") -> bytes:
+    """Cache QR PNG strictly keyed on the token (+ colors) so hosts don't bloat cache."""
+    key_id = cache_token or hash_value(url)
+    cache_key = f"su_qr_token:{key_id}:{fill_color}:{back_color}"
     cached = cache.get(cache_key)
     if cached is not None:
         return cached

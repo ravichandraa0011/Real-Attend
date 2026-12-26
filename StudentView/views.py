@@ -26,13 +26,22 @@ from FacultyView.utils import (
 
 
 def _find_session_by_token(token: str):
-    return (
+    direct = (
         AttendanceSession.objects.select_related(
             "course", "course__branch", "course__year", "course__section"
         )
         .filter(Q(qr_token=token) | Q(previous_qr_token=token))
         .first()
     )
+    if direct:
+        return direct
+    # Resolve stateless HMAC window tokens even when no faculty tab is polling
+    for s in AttendanceSession.objects.select_related(
+        "course", "course__branch", "course__year", "course__section"
+    ).filter(is_active=True):
+        if s.is_token_valid(token):
+            return s
+    return None
 
 
 def student_checkin(request, token: str):

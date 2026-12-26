@@ -713,7 +713,7 @@ def api_session_qr(request, session_id):
     session = _get_active_or_latest_session(session_id)
     session.refresh_token_if_needed()
     url = build_checkin_url(request, session)
-    png_bytes = generate_qr_png_bytes(url)
+    png_bytes = generate_qr_png_bytes(url, cache_token=session.qr_token)
     response = HttpResponse(png_bytes, content_type="image/png")
     response["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
     return response

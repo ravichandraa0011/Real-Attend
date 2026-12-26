@@ -1,4 +1,8 @@
+import base64
+import hashlib
+import hmac
 import secrets
+import time
 import uuid
 from datetime import timedelta
 
@@ -12,8 +16,18 @@ def generate_qr_token() -> str:
     return secrets.token_urlsafe(12)
 
 
-def generate_pin() -> str:
+def generate_pin(digits: int = 4) -> str:
+    if digits == 6:
+        return f"{secrets.randbelow(900000) + 100000}"
     return f"{secrets.randbelow(9000) + 1000}"
+
+
+def make_window_token(session_id, window_index: int) -> str:
+    """Stateless HMAC-SHA256 time-window token (URL-safe, 16 chars)."""
+    msg = f"{session_id}|{window_index}".encode("utf-8")
+    key = settings.SECRET_KEY.encode("utf-8")
+    digest = hmac.new(key, msg, hashlib.sha256).digest()
+    return base64.urlsafe_b64encode(digest).decode("ascii").rstrip("=")[:16]
 
 
 class Branch(models.Model):
@@ -163,15 +177,29 @@ class AttendanceSession(models.Model):
             return True
         return False
 
+    def current_window_index(self) -> int:
+        if self.rotate_interval_sec == 0:
+            return 0
+        return int(time.time()) // int(self.rotate_interval_sec)
+
+    def current_hmac_token(self) -> str:
+        return make_window_token(self.id, self.current_window_index())
+
     def refresh_token_if_needed(self, force: bool = False) -> bool:
         if self.check_auto_expire() or not self.is_active:
             return False
         if not force and self.rotate_interval_sec == 0:
             return False
-        elapsed = (timezone.now() - self.token_rotated_at).total_seconds()
-        if force or elapsed >= self.rotate_interval_sec:
+        expected = self.current_hmac_token()
+        if force:
             self.previous_qr_token = self.qr_token
             self.qr_token = generate_qr_token()
+            self.token_rotated_at = timezone.now()
+            self.save(update_fields=["previous_qr_token", "qr_token", "token_rotated_at"])
+            return True
+        if self.qr_token != expected:
+            self.previous_qr_token = self.qr_token
+            self.qr_token = expected
             self.token_rotated_at = timezone.now()
             self.save(update_fields=["previous_qr_token", "qr_token", "token_rotated_at"])
             return True
@@ -185,8 +213,8 @@ class AttendanceSession(models.Model):
     def seconds_until_rotation(self) -> int:
         if not self.is_active or self.rotate_interval_sec == 0:
             return 0
-        elapsed = (timezone.now() - self.token_rotated_at).total_seconds()
-        return max(0, int(round(self.rotate_interval_sec - elapsed)))
+        interval = int(self.rotate_interval_sec)
+        return interval - (int(time.time()) % interval)
 
     def seconds_until_expiry(self) -> int | None:
         if not self.is_active or not self.expires_at:
@@ -198,11 +226,22 @@ class AttendanceSession(models.Model):
             return False
         if grace_seconds is None:
             grace_seconds = getattr(settings, "QR_GRACE_SECONDS", 12)
-        if token == self.qr_token:
+        # Stateless HMAC time-window check: current window always valid; previous window during grace
+        if self.rotate_interval_sec > 0:
+            interval = int(self.rotate_interval_sec)
+            now_ts = int(time.time())
+            win = now_ts // interval
+            elapsed_in_win = now_ts % interval
+            if hmac.compare_digest(token, make_window_token(self.id, win)):
+                return True
+            if elapsed_in_win <= grace_seconds and hmac.compare_digest(token, make_window_token(self.id, win - 1)):
+                return True
+        # Also honor explicit forced rotation / stored token during grace window
+        if hmac.compare_digest(token, self.qr_token):
             return True
         if (
             self.previous_qr_token
-            and token == self.previous_qr_token
+            and hmac.compare_digest(token, self.previous_qr_token)
             and timezone.now() - self.token_rotated_at <= timedelta(seconds=grace_seconds)
         ):
             return True
