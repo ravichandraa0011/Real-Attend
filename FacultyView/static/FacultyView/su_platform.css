@@ -118,7 +118,10 @@
 [data-theme="dark"] .badge-method { color: #93C5FD; border-color: rgba(147, 197, 253, 0.3); }
 [data-theme="dark"] .bar-track,
 [data-theme="dark"] .progress-track { background: #1A3354; }
-[data-theme="dark"] .data-table td.mono { color: #E2E8F0 !important; }
+[data-theme="dark"] .data-table td.mono,
+[data-theme="dark"] .data-table td div.mono,
+[data-theme="dark"] .data-table td strong { color: #F1F5F9 !important; }
+[data-theme="dark"] .data-table td { color: #CBD5E1; }
 [data-theme="dark"] .heat-cell { background: #10243F; border-color: #1E3656; color: #64748B; }
 [data-theme="dark"] .heat-high { background: rgba(13, 122, 95, 0.28); border-color: rgba(52, 211, 153, 0.45); color: #6EE7B7; }
 [data-theme="dark"] .heat-mid { background: rgba(37, 99, 235, 0.26); border-color: rgba(96, 165, 250, 0.45); color: #93C5FD; }
