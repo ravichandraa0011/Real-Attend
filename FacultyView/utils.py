@@ -15,19 +15,24 @@ from .models import AttendanceSession
 
 
 def detect_local_ip() -> str:
-    """Return the primary LAN IPv4 address, falling back cleanly when offline."""
+    """Return the cached primary LAN IPv4 address (60s TTL), falling back cleanly offline."""
+    cached = cache.get("su_local_lan_ip")
+    if cached:
+        return cached
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
-        sock.settimeout(0.5)
+        sock.settimeout(0.4)
         sock.connect(("8.8.8.8", 80))
-        return sock.getsockname()[0]
+        ip = sock.getsockname()[0]
     except OSError:
         try:
-            return socket.gethostbyname(socket.gethostname())
+            ip = socket.gethostbyname(socket.gethostname())
         except OSError:
-            return "127.0.0.1"
+            ip = "127.0.0.1"
     finally:
         sock.close()
+    cache.set("su_local_lan_ip", ip, timeout=60)
+    return ip
 
 
 def csv_safe(value) -> str:
@@ -145,6 +150,10 @@ def build_checkin_url(request, session: AttendanceSession) -> str:
 
 
 def generate_qr_png_bytes(url: str, fill_color: str = "#0B2545", back_color: str = "#FFFFFF") -> bytes:
+    cache_key = f"su_qr_png:{hash_value(url + '|' + fill_color + '|' + back_color)}"
+    cached = cache.get(cache_key)
+    if cached is not None:
+        return cached
     qr = qrcode.QRCode(
         version=1,
         error_correction=qrcode.constants.ERROR_CORRECT_M,
@@ -156,7 +165,9 @@ def generate_qr_png_bytes(url: str, fill_color: str = "#0B2545", back_color: str
     img = qr.make_image(fill_color=fill_color, back_color=back_color)
     buffer = io.BytesIO()
     img.save(buffer, format="PNG")
-    return buffer.getvalue()
+    data = buffer.getvalue()
+    cache.set(cache_key, data, timeout=120)
+    return data
 
 
 def sync_static_qr_file(url: str) -> None:

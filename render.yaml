@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: real-attend-su
+    runtime: python
+    buildCommand: pip install -r requirements.txt -r requirements.prod.txt && python manage.py migrate && python manage.py collectstatic --noinput
+    startCommand: gunicorn QR_Attendance_System.wsgi:application --bind 0.0.0.0:$PORT --workers 2
+    healthCheckPath: /api/health/
+    envVars:
+      - key: DJANGO_DEBUG
+        value: "False"
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
+      - key: DJANGO_ALLOWED_HOSTS
+        value: ".onrender.com"
+      - key: DJANGO_CSRF_TRUSTED_ORIGINS
+        value: "https://*.onrender.com"

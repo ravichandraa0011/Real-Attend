@@ -9,6 +9,7 @@
       <p class="page-subtitle">Manage enrolled students, courses, and monitor attendance shortage alerts (&lt;{{ attendance_min_threshold }}%).</p>
     </div>
     <div class="header-actions">
+      <a href="{% url 'export_shortage_csv' %}" class="btn btn-danger-outline">Export Shortage CSV</a>
       <button type="button" class="btn btn-outline" id="openImportModal">Import CSV</button>
       <button type="button" class="btn btn-outline" id="openCourseModal">+ Add Course</button>
       <button type="button" class="btn btn-gold" id="openStudentModal">+ Add Student</button>

@@ -1,14 +1,16 @@
 import csv
+import hashlib
 import io
 import json
 import re
+import time
 from collections import defaultdict
 from datetime import timedelta
 
 from django.conf import settings
 from django.contrib.auth import authenticate, login, logout
 from django.db import IntegrityError
-from django.db.models import Count
+from django.db.models import Count, Q
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -163,11 +165,22 @@ def history_view(request):
         AttendanceSession.objects.select_related(
             "course", "course__branch", "course__year", "course__section"
         )
-        .annotate(records_count=Count("records"))
+        .annotate(
+            records_count=Count("records"),
+            flagged_total=Count("records", filter=Q(records__is_flagged=True)),
+        )
         .order_by("-started_at")
     )
     if course_filter:
         sessions_qs = sessions_qs.filter(course__code=course_filter)
+
+    # Precompute eligible student counts per cohort in 1 query (eliminates N+1)
+    cohort_counts = {
+        (row["s_branch_id"], row["s_year_id"], row["s_section_id"]): row["cnt"]
+        for row in Student.objects.filter(is_active=True)
+        .values("s_branch_id", "s_year_id", "s_section_id")
+        .annotate(cnt=Count("s_roll"))
+    }
 
     sessions = list(sessions_qs)
     session_rows = []
@@ -177,9 +190,9 @@ def history_view(request):
 
     for s in sessions:
         s.check_auto_expire()
-        eligible = s.total_eligible
+        eligible = cohort_counts.get((s.course.branch_id, s.course.year_id, s.course.section_id), 0)
         pct = round((s.records_count / eligible) * 100, 1) if eligible else 0.0
-        flagged = s.flagged_count
+        flagged = s.flagged_total
         total_flagged += flagged
         total_pct_sum += pct
         session_rows.append(
@@ -386,6 +399,40 @@ def download_sample_csv(request):
     return response
 
 
+@staff_required
+@require_GET
+def export_shortage_csv(request):
+    """Export Excel-safe CSV of all students below the minimum attendance threshold."""
+    ctx = _build_roster_context(request)
+    threshold = settings.ATTENDANCE_MIN_THRESHOLD
+    shortage_rows = [r for r in ctx["student_rows"] if r["is_shortage"]]
+
+    response = HttpResponse(content_type="text/csv; charset=utf-8")
+    response["Content-Disposition"] = f'attachment; filename="SU_Shortage_List_Below_{threshold}pct.csv"'
+    response.write("\ufeff")
+
+    writer = csv.writer(response)
+    writer.writerow([csv_safe(f"{settings.INSTITUTION_NAME}, {settings.INSTITUTION_LOCATION}")])
+    writer.writerow([f"Attendance Shortage Report (Below {threshold}%)"])
+    writer.writerow(["Generated", timezone.now().strftime("%d %b %Y, %H:%M IST"), "Count", len(shortage_rows)])
+    writer.writerow([])
+    writer.writerow(["USN", "Student Name", "Branch", "Year", "Section", "Email", "Attended", "Total Classes", "Attendance %"])
+    for row in shortage_rows:
+        st = row["student"]
+        writer.writerow([
+            csv_safe(st.s_roll),
+            csv_safe(st.full_name),
+            csv_safe(st.s_branch.code),
+            st.s_year.year,
+            csv_safe(st.s_section.section),
+            csv_safe(st.email),
+            row["attended"],
+            row["total_classes"],
+            f"{row['percentage']}%",
+        ])
+    return response
+
+
 def _build_roster_context(request, error="", notice=""):
     branch_filter = request.GET.get("branch", "")
     year_filter = request.GET.get("year", "")
@@ -573,11 +620,52 @@ def api_start_session(request):
     return JsonResponse({"ok": True, "state": serialize_session_state(request, session)})
 
 
+@require_GET
+def api_health(request):
+    """Lightweight operational health & performance telemetry endpoint."""
+    t0 = time.perf_counter()
+    active_count = AttendanceSession.objects.filter(is_active=True).count()
+    student_count = Student.objects.filter(is_active=True).count()
+    db_ms = round((time.perf_counter() - t0) * 1000, 2)
+    return JsonResponse(
+        {
+            "status": "ok",
+            "institution": settings.INSTITUTION_NAME,
+            "db_latency_ms": db_ms,
+            "active_sessions": active_count,
+            "active_students": student_count,
+            "timestamp": timezone.now().isoformat(),
+        }
+    )
+
+
 @api_staff_required
 @require_GET
 def api_session_state(request, session_id):
     session = _get_active_or_latest_session(session_id)
-    return JsonResponse(serialize_session_state(request, session))
+    payload = serialize_session_state(request, session)
+    body = json.dumps(payload, separators=(",", ":"))
+    etag = f'"{hashlib.md5(body.encode("utf-8")).hexdigest()}"'
+    if request.META.get("HTTP_IF_NONE_MATCH") == etag:
+        response = HttpResponse(status=304)
+        response["ETag"] = etag
+        return response
+    response = HttpResponse(body, content_type="application/json")
+    response["ETag"] = etag
+    response["Cache-Control"] = "no-cache"
+    return response
+
+
+@api_staff_required
+@require_POST
+def api_extend_session(request, session_id):
+    session = _get_active_or_latest_session(session_id)
+    if not session.is_active:
+        return JsonResponse({"error": "Cannot extend a closed session."}, status=400)
+    base = session.expires_at if session.expires_at and session.expires_at > timezone.now() else timezone.now()
+    session.expires_at = base + timedelta(minutes=15)
+    session.save(update_fields=["expires_at"])
+    return JsonResponse({"ok": True, "state": serialize_session_state(request, session)})
 
 
 @api_staff_required

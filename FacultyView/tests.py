@@ -215,3 +215,31 @@ class HardenedAttendancePlatformTests(TestCase):
         self.assertEqual(self.session.pin_code, data["state"]["pin_code"])
         # Note: 1/9000 chance same PIN; ensure it's numeric 4 digits
         self.assertTrue(self.session.pin_code.isdigit() and (old_pin or True))
+
+    def test_health_endpoint_and_etag_304(self):
+        h = self.client.get(reverse("api_health"))
+        self.assertEqual(h.status_code, 200)
+        self.assertEqual(h.json()["status"], "ok")
+
+        self.client.force_login(self.faculty)
+        url = reverse("api_session_state", args=[self.session.id])
+        r1 = self.client.get(url)
+        self.assertEqual(r1.status_code, 200)
+        etag = r1["ETag"]
+        r2 = self.client.get(url, HTTP_IF_NONE_MATCH=etag)
+        self.assertEqual(r2.status_code, 304)
+
+    def test_extend_session_and_shortage_csv(self):
+        self.client.force_login(self.faculty)
+        old_exp = self.session.expires_at
+        resp = self.client.post(reverse("api_extend_session", args=[self.session.id]))
+        self.assertEqual(resp.status_code, 200)
+        self.session.refresh_from_db()
+        self.assertGreater(self.session.expires_at, old_exp)
+
+        # s1 has 0/1 attended -> below 75% shortage list
+        csv_resp = self.client.get(reverse("export_shortage_csv"))
+        self.assertEqual(csv_resp.status_code, 200)
+        body = csv_resp.content.decode("utf-8-sig")
+        self.assertIn("SG23CSE001", body)
+        self.assertIn("Shortage Report", body)

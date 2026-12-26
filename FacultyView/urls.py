@@ -10,13 +10,17 @@ urlpatterns = [
     path("history/", views.history_view, name="history_view"),
     path("roster/", views.roster_view, name="roster_view"),
     path("roster/sample-csv/", views.download_sample_csv, name="download_sample_csv"),
+    path("roster/export-shortage/", views.export_shortage_csv, name="export_shortage_csv"),
     path("sessions/<uuid:session_id>/report/", views.session_report_view, name="session_report"),
     path("add_manually", views.add_manually, name="add_manually"),
+    # Health check (public, lightweight)
+    path("api/health/", views.api_health, name="api_health"),
     # Protected APIs
     path("api/sessions/start/", views.api_start_session, name="api_start_session"),
     path("api/sessions/<uuid:session_id>/state/", views.api_session_state, name="api_session_state"),
     path("api/sessions/<uuid:session_id>/qr/", views.api_session_qr, name="api_session_qr"),
     path("api/sessions/<uuid:session_id>/rotate/", views.api_rotate_qr, name="api_rotate_qr"),
+    path("api/sessions/<uuid:session_id>/extend/", views.api_extend_session, name="api_extend_session"),
     path("api/sessions/<uuid:session_id>/pin/regenerate/", views.api_regenerate_pin, name="api_regenerate_pin"),
     path("api/sessions/<uuid:session_id>/end/", views.api_end_session, name="api_end_session"),
     path("api/sessions/<uuid:session_id>/reopen/", views.api_reopen_session, name="api_reopen_session"),

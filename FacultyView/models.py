@@ -61,7 +61,7 @@ class Student(models.Model):
     s_branch = models.ForeignKey(Branch, on_delete=models.CASCADE, related_name="students")
     s_section = models.ForeignKey(Section, on_delete=models.CASCADE, related_name="students")
     s_year = models.ForeignKey(Year, on_delete=models.CASCADE, related_name="students")
-    is_active = models.BooleanField(default=True)
+    is_active = models.BooleanField(default=True, db_index=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -119,10 +119,10 @@ class AttendanceSession(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     course = models.ForeignKey(Course, on_delete=models.CASCADE, related_name="sessions")
     room = models.CharField(max_length=40, default="LH-101")
-    started_at = models.DateTimeField(default=timezone.now)
+    started_at = models.DateTimeField(default=timezone.now, db_index=True)
     expires_at = models.DateTimeField(null=True, blank=True)
     ended_at = models.DateTimeField(null=True, blank=True)
-    is_active = models.BooleanField(default=True)
+    is_active = models.BooleanField(default=True, db_index=True)
     created_by = models.CharField(max_length=80, blank=True, default="")
 
     qr_token = models.CharField(max_length=32, unique=True, default=generate_qr_token)
@@ -245,14 +245,14 @@ class AttendanceRecord(models.Model):
     student = models.ForeignKey(
         Student, on_delete=models.CASCADE, related_name="attendance_records"
     )
-    marked_at = models.DateTimeField(default=timezone.now)
+    marked_at = models.DateTimeField(default=timezone.now, db_index=True)
     method = models.CharField(max_length=12, choices=METHOD_CHOICES, default=METHOD_QR)
     status = models.CharField(max_length=12, choices=STATUS_CHOICES, default=STATUS_PRESENT)
     marked_by = models.CharField(max_length=80, blank=True, default="qr-self")
     ip_address = models.GenericIPAddressField(null=True, blank=True)
-    device_hash = models.CharField(max_length=64, blank=True, default="")
-    cookie_hash = models.CharField(max_length=64, blank=True, default="")
-    is_flagged = models.BooleanField(default=False)
+    device_hash = models.CharField(max_length=64, blank=True, default="", db_index=True)
+    cookie_hash = models.CharField(max_length=64, blank=True, default="", db_index=True)
+    is_flagged = models.BooleanField(default=False, db_index=True)
     flag_reason = models.CharField(max_length=180, blank=True, default="")
 
     class Meta:

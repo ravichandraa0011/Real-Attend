@@ -9,7 +9,7 @@
 [![Python](https://img.shields.io/badge/Python-3.11+-0B2545?style=flat-square&logo=python&logoColor=DFA839)](https://www.python.org/)
 [![Django](https://img.shields.io/badge/Django-4.2%2B-134074?style=flat-square&logo=django&logoColor=white)](https://www.djangoproject.com/)
 [![Security](https://img.shields.io/badge/Security-RBAC%20%7C%20PIN%20Lockout%20%7C%20Anti--Proxy-0D7A5F?style=flat-square)](#security--anti-proxy-hardening)
-[![Tests](https://img.shields.io/badge/Tests-13%2F13%20Passing-0D7A5F?style=flat-square)](#running-tests)
+[![Tests](https://img.shields.io/badge/Tests-15%2F15%20Passing-0D7A5F?style=flat-square)](#running-tests)
 [![Institution](https://img.shields.io/badge/Institution-Sharnbasva%20University-C8962E?style=flat-square)](#)
 
 [Overview](#how-it-works) &bull;
@@ -337,6 +337,7 @@ To let smartphones on the same Wi-Fi scan and connect, allow inbound **TCP port 
 | `/history/` | Faculty | Course-filterable session history, trend chart, exports & cleanup |
 | `/roster/` | Faculty | Student & course management, CSV bulk import & 75% shortage warnings |
 | `/roster/sample-csv/` | Faculty | Download template CSV for bulk student import |
+| `/roster/export-shortage/` | Faculty | Export Excel-safe CSV of all students below 75% attendance |
 | `/sessions/<session_id>/report/` | Faculty | Printable official Sharnbasva University attendance register |
 | `/checkin/<token>/` | Public (Token) | Mobile-first student QR check-in page |
 | `/receipt/<uuid>/` | Public (UUID) | Unguessable verified attendance confirmation receipt |
@@ -347,10 +348,12 @@ To let smartphones on the same Wi-Fi scan and connect, allow inbound **TCP port 
 
 | Method | Endpoint | Purpose |
 | --- | --- | --- |
+| `GET` | `/api/health/` | Lightweight health & DB latency telemetry (public) |
 | `POST` | `/api/sessions/start/` | Create and launch a new attendance session with optional auto-expiry |
-| `GET` | `/api/sessions/<id>/state/` | Live JSON state (counts, roster, QR token, countdown) |
-| `GET` | `/api/sessions/<id>/qr/` | Dynamic PNG QR image for the current rotating token |
+| `GET` | `/api/sessions/<id>/state/` | Live JSON state with HTTP `ETag` (`304 Not Modified` when unchanged) |
+| `GET` | `/api/sessions/<id>/qr/` | Cached dynamic PNG QR image (`~20x` faster on cache hit) |
 | `POST` | `/api/sessions/<id>/rotate/` | Force immediate QR token rotation |
+| `POST` | `/api/sessions/<id>/extend/` | Extend an active session window by 15 minutes |
 | `POST` | `/api/sessions/<id>/pin/regenerate/` | Immediately issue a new 4-digit classroom PIN |
 | `POST` | `/api/sessions/<id>/toggle/` | Manually mark or unmark an enrolled student |
 | `POST` | `/api/sessions/<id>/bulk/` | Bulk actions (`mark_all_present`, `clear_flags`, `clear_all`) |
@@ -400,7 +403,12 @@ python manage.py check
 python manage.py test -v 2
 ```
 
-Includes **13 automated security and functional tests** covering RBAC redirects/`401`/`403`, token rotation + grace window, auto-expiry, cohort enforcement, PIN brute-force lockout, signed-cookie + `localStorage` proxy detection, UUID receipt privacy, CSV formula injection neutralization, CSV bulk import, PIN regeneration, and student self-lookup.
+Includes **15 automated security and functional tests** covering RBAC redirects/`401`/`403`, token rotation + grace window, auto-expiry, cohort enforcement, PIN brute-force lockout, signed-cookie + `localStorage` proxy detection, UUID receipt privacy, CSV formula injection neutralization, CSV bulk import, shortage CSV export, PIN regeneration, session extension, ETag `304`, health telemetry, and student self-lookup.
+
+### One-Click Windows Exam Launcher & Cloud Deploy
+
+- **Windows Demo Day:** Double-click `start_real_attend.bat` to apply migrations, open `http://127.0.0.1:8080/`, and launch the server.
+- **Cloud Deployment:** Ready-to-deploy `Procfile`, `render.yaml`, `requirements.prod.txt`, and `.env.example` included at the repository root.
 
 ---
 

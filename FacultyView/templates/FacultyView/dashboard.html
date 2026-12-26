@@ -91,9 +91,14 @@
       <aside class="panel qr-panel">
         <div class="panel-header">
           <h2 class="panel-title">Classroom QR Pass</h2>
-          <button type="button" class="btn btn-sm {% if state.is_active %}btn-danger-outline{% else %}btn-success-soft{% endif %}" id="sessionLifecycleBtn">
-            {% if state.is_active %}End Session{% else %}Reopen{% endif %}
-          </button>
+          <div style="display:flex; gap:6px;">
+            {% if state.is_active %}
+              <button type="button" class="btn btn-outline btn-sm" id="extendSessionBtn" title="Extend session window by 15 minutes">+15m</button>
+            {% endif %}
+            <button type="button" class="btn btn-sm {% if state.is_active %}btn-danger-outline{% else %}btn-success-soft{% endif %}" id="sessionLifecycleBtn">
+              {% if state.is_active %}End Session{% else %}Reopen{% endif %}
+            </button>
+          </div>
         </div>
 
         <div class="panel-body qr-stage">
@@ -156,6 +161,9 @@
               Test Student View
             </a>
           </div>
+          <p style="margin:12px 0 0; font-size:11.5px; color:#64748B; text-align:center;">
+            Shortcuts: <span class="mono">/</span> search &bull; <span class="mono">R</span> rotate &bull; <span class="mono">P</span> projector &bull; <span class="mono">N</span> new
+          </p>
         </div>
       </aside>
 
@@ -291,6 +299,7 @@
   let activeFilter = "all";
   let searchQuery = "";
   let lastQrToken = state ? state.qr_token : null;
+  let lastStateEtag = null;
   let localCountdown = state ? state.seconds_remaining : 0;
 
   const CIRCUMFERENCE = 56.55;
@@ -442,10 +451,14 @@
   }
 
   async function pollState() {
-    if (!state) return;
+    if (!state || document.hidden) return;
     try {
-      const res = await fetch(`/api/sessions/${state.session_id}/state/`, { cache: "no-store" });
+      const headers = lastStateEtag ? { "If-None-Match": lastStateEtag } : {};
+      const res = await fetch(`/api/sessions/${state.session_id}/state/`, { cache: "no-cache", headers });
+      if (res.status === 304) return; // Zero-byte unchanged poll!
       if (!res.ok) return;
+      const etag = res.headers.get("ETag");
+      if (etag) lastStateEtag = etag;
       const next = await res.json();
       applyState(next);
     } catch (_) {}
@@ -521,6 +534,36 @@
     if (data.ok) {
       applyState(data.state);
       SU.toast(`New classroom PIN: ${data.state.pin_code}`);
+    }
+  });
+
+  document.getElementById("extendSessionBtn")?.addEventListener("click", async () => {
+    const res = await fetch(`/api/sessions/${state.session_id}/extend/`, {
+      method: "POST",
+      headers: { "X-CSRFToken": SU.getCookie("csrftoken") },
+    });
+    const data = await res.json();
+    if (data.ok) {
+      applyState(data.state);
+      SU.toast("Session extended by 15 minutes.");
+    }
+  });
+
+  // Fast keyboard shortcuts (disabled while typing inside inputs)
+  document.addEventListener("keydown", (e) => {
+    const tag = (e.target.tagName || "").toLowerCase();
+    if (tag === "input" || tag === "textarea" || tag === "select" || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === "/") {
+      e.preventDefault();
+      document.getElementById("rosterSearch")?.focus();
+    } else if (e.key === "r" || e.key === "R") {
+      document.getElementById("rotateQrBtn")?.click();
+    } else if (e.key === "p" || e.key === "P") {
+      if (state) window.location.href = `/projector/${state.session_id}/`;
+    } else if (e.key === "n" || e.key === "N") {
+      document.getElementById("openNewSessionModal")?.click();
+    } else if (e.key === "Escape") {
+      document.getElementById("newSessionModal")?.classList.remove("open");
     }
   });
 
