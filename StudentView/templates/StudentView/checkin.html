@@ -220,7 +220,10 @@
         {% csrf_token %}
         <input type="hidden" name="device_id" id="deviceIdField" />
 
-        <label class="step-label" for="studentSearch">1. Select your name and USN</label>
+        <label class="step-label" for="studentSearch">
+          1. Select your name and USN
+          <span style="font-weight:500; color:#5B6B7F; float:right;">{{ remaining_count }} left &bull; {{ marked_count }} in</span>
+        </label>
         <input type="search" id="studentSearch" class="search-box" placeholder="Search USN (e.g. SG23CSE001) or name..." autocomplete="off" />
 
         <div class="student-scroll" id="studentList">

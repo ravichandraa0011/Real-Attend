@@ -161,6 +161,11 @@
               Test Student View
             </a>
           </div>
+          <div style="width:100%; margin-top:8px;">
+            <a href="{% url 'api_session_qr' session.id %}" download="SU_{{ state.course_code }}_QR.png" class="btn btn-outline btn-sm" style="width:100%;">
+              Download QR PNG
+            </a>
+          </div>
           <p style="margin:12px 0 0; font-size:11.5px; color:#64748B; text-align:center;">
             Shortcuts: <span class="mono">/</span> search &bull; <span class="mono">R</span> rotate &bull; <span class="mono">P</span> projector &bull; <span class="mono">N</span> new
           </p>
@@ -376,7 +381,10 @@
           <td>${statusBadge}</td>
           <td class="mono student-meta">${row.marked_at ? escapeHtml(row.marked_at) : "—"}</td>
           <td>${methodBadge}</td>
-          <td style="text-align:right;">
+          <td style="text-align:right; white-space:nowrap;">
+            <button type="button" class="btn btn-outline btn-sm" data-late-roll="${escapeHtml(row.roll)}" title="Mark as Late" style="margin-right:4px; padding:4px 9px; font-size:11.5px;">
+              Late
+            </button>
             <button type="button" class="toggle-btn ${row.present ? "is-present" : ""}" data-toggle-roll="${escapeHtml(row.roll)}">
               ${row.present ? "Marked" : "Mark Present"}
             </button>
@@ -388,11 +396,18 @@
     tbody.querySelectorAll("[data-toggle-roll]").forEach((btn) => {
       btn.addEventListener("click", () => toggleStudent(btn.dataset.toggleRoll));
     });
+    tbody.querySelectorAll("[data-late-roll]").forEach((btn) => {
+      btn.addEventListener("click", () => setStudentStatus(btn.dataset.lateRoll, "late"));
+    });
   }
 
   function applyState(nextState) {
+    const wasActive = state ? state.is_active : true;
     state = nextState;
     localCountdown = state.seconds_remaining;
+    if (wasActive && !state.is_active) {
+      SU.toast("Session has closed or expired.");
+    }
 
     document.getElementById("kpiPresent").textContent = state.present_count;
     document.getElementById("kpiPresentMeta").textContent = `of ${state.total_eligible} enrolled students`;
@@ -422,6 +437,9 @@
 
     const rotBtn = document.getElementById("rotateQrBtn");
     if (rotBtn) rotBtn.disabled = !state.is_active;
+
+    const extBtn = document.getElementById("extendSessionBtn");
+    if (extBtn) extBtn.disabled = !state.is_active;
 
     const regenPinBtn = document.getElementById("regenPinBtn");
     if (regenPinBtn) regenPinBtn.disabled = !state.is_active;
@@ -475,6 +493,23 @@
       if (data.ok) {
         applyState(data.state);
         SU.toast(data.action === "marked" ? `Marked ${roll} present` : `Removed ${roll}`);
+      }
+    } catch (_) {
+      SU.toast("Could not update student status.", "error");
+    }
+  }
+
+  async function setStudentStatus(roll, status) {
+    try {
+      const res = await fetch(`/api/sessions/${state.session_id}/toggle/`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-CSRFToken": SU.getCookie("csrftoken") },
+        body: JSON.stringify({ roll, status }),
+      });
+      const data = await res.json();
+      if (data.ok) {
+        applyState(data.state);
+        SU.toast(`Marked ${roll} as ${status}`);
       }
     } catch (_) {
       SU.toast("Could not update student status.", "error");

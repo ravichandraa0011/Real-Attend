@@ -15,6 +15,7 @@ urlpatterns = [
     path("add_manually", views.add_manually, name="add_manually"),
     # Health check (public, lightweight)
     path("api/health/", views.api_health, name="api_health"),
+    path("api/backup/json/", views.api_backup_json, name="api_backup_json"),
     # Protected APIs
     path("api/sessions/start/", views.api_start_session, name="api_start_session"),
     path("api/sessions/<uuid:session_id>/state/", views.api_session_state, name="api_session_state"),

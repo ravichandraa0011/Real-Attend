@@ -436,12 +436,15 @@ def export_shortage_csv(request):
 def _build_roster_context(request, error="", notice=""):
     branch_filter = request.GET.get("branch", "")
     year_filter = request.GET.get("year", "")
+    section_filter = request.GET.get("section", "")
 
     students_qs = Student.objects.select_related("s_branch", "s_year", "s_section").filter(is_active=True)
     if branch_filter:
         students_qs = students_qs.filter(s_branch__code=branch_filter)
     if year_filter.isdigit():
         students_qs = students_qs.filter(s_year__year=int(year_filter))
+    if section_filter:
+        students_qs = students_qs.filter(s_section__section=section_filter)
 
     students = list(students_qs.order_by("s_roll"))
 
@@ -450,9 +453,21 @@ def _build_roster_context(request, error="", notice=""):
         key = (s.course.branch_id, s.course.year_id, s.course.section_id)
         sessions_by_cohort[key] += 1
 
-    attended_by_student = dict(
-        AttendanceRecord.objects.values_list("student_id").annotate(c=Count("id"))
-    )
+    # Cohort-accurate attendance count (avoids mismatch if a student changed sections)
+    attended_by_key = defaultdict(int)
+    for row in AttendanceRecord.objects.select_related("session__course").values(
+        "student_id",
+        "session__course__branch_id",
+        "session__course__year_id",
+        "session__course__section_id",
+    ).annotate(c=Count("id")):
+        key = (
+            row["student_id"],
+            row["session__course__branch_id"],
+            row["session__course__year_id"],
+            row["session__course__section_id"],
+        )
+        attended_by_key[key] = row["c"]
 
     student_rows = []
     low_count = 0
@@ -460,7 +475,7 @@ def _build_roster_context(request, error="", notice=""):
     for st in students:
         cohort_key = (st.s_branch_id, st.s_year_id, st.s_section_id)
         total_cls = sessions_by_cohort.get(cohort_key, 0)
-        attended = attended_by_student.get(st.s_roll, 0)
+        attended = attended_by_key.get((st.s_roll, *cohort_key), 0)
         pct = round((attended / total_cls) * 100, 1) if total_cls > 0 else 100.0
         is_shortage = total_cls > 0 and pct < threshold
         if is_shortage:
@@ -484,6 +499,7 @@ def _build_roster_context(request, error="", notice=""):
         "sections": Section.objects.all(),
         "branch_filter": branch_filter,
         "year_filter": year_filter,
+        "section_filter": section_filter,
         "low_count": low_count,
         "total_count": len(student_rows),
         "error": error,
@@ -739,12 +755,33 @@ def api_toggle_student(request, session_id):
         return JsonResponse({"error": "Invalid JSON body."}, status=400)
 
     roll = str(payload.get("roll", "")).strip().upper()
+    desired = str(payload.get("status", "")).strip().lower()
     student = session.course.eligible_students().filter(s_roll=roll).first()
     if not student:
         return JsonResponse({"error": "Student does not belong to this course cohort."}, status=400)
 
     existing = AttendanceRecord.objects.filter(session=session, student=student).first()
-    if existing:
+    if desired in (AttendanceRecord.STATUS_PRESENT, AttendanceRecord.STATUS_LATE):
+        if existing:
+            existing.status = desired
+            existing.method = AttendanceRecord.METHOD_MANUAL
+            existing.marked_by = request.user.username
+            existing.save(update_fields=["status", "method", "marked_by"])
+        else:
+            AttendanceRecord.objects.create(
+                session=session,
+                student=student,
+                method=AttendanceRecord.METHOD_MANUAL,
+                status=desired,
+                marked_by=request.user.username,
+                ip_address="faculty-console",
+            )
+        action = desired
+    elif desired == "absent":
+        if existing:
+            existing.delete()
+        action = "removed"
+    elif existing:
         existing.delete()
         action = "removed"
     else:
@@ -759,6 +796,30 @@ def api_toggle_student(request, session_id):
         action = "marked"
 
     return JsonResponse({"ok": True, "action": action, "state": serialize_session_state(request, session)})
+
+
+@staff_required
+@require_GET
+def api_backup_json(request):
+    """Superuser-only full JSON snapshot export for academic backup & audit."""
+    if not request.user.is_superuser:
+        return JsonResponse({"error": "Superuser access required for full backups."}, status=403)
+    snapshot = {
+        "institution": settings.INSTITUTION_NAME,
+        "exported_at": timezone.now().isoformat(),
+        "exported_by": request.user.username,
+        "branches": list(Branch.objects.values("code", "name")),
+        "courses": list(Course.objects.values("code", "name", "faculty_name", "branch__code", "year__year", "section__section", "credits")),
+        "students": list(Student.objects.values("s_roll", "s_fname", "s_lname", "email", "s_branch__code", "s_year__year", "s_section__section", "is_active")),
+        "sessions": list(AttendanceSession.objects.values("id", "course__code", "room", "started_at", "expires_at", "ended_at", "is_active", "created_by")),
+        "records_count": AttendanceRecord.objects.count(),
+    }
+    response = HttpResponse(
+        json.dumps(snapshot, indent=2, default=str),
+        content_type="application/json; charset=utf-8",
+    )
+    response["Content-Disposition"] = f'attachment; filename="SU_RealAttend_Backup_{timezone.now():%Y%m%d_%H%M}.json"'
+    return response
 
 
 @api_staff_required

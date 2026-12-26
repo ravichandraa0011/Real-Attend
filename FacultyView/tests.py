@@ -243,3 +243,37 @@ class HardenedAttendancePlatformTests(TestCase):
         body = csv_resp.content.decode("utf-8-sig")
         self.assertIn("SG23CSE001", body)
         self.assertIn("Shortage Report", body)
+
+    def test_mark_late_status_and_short_uuid_receipt(self):
+        self.client.force_login(self.faculty)
+        url = reverse("api_toggle_student", args=[self.session.id])
+        resp = self.client.post(
+            url,
+            data=json.dumps({"roll": self.s1.s_roll, "status": "late"}),
+            content_type="application/json",
+        )
+        self.assertEqual(resp.status_code, 200)
+        rec = AttendanceRecord.objects.get(session=self.session, student=self.s1)
+        self.assertEqual(rec.status, AttendanceRecord.STATUS_LATE)
+
+        receipt = self.client.get(reverse("student_receipt", args=[rec.receipt_code]))
+        short_code = f"SU-{str(rec.receipt_code)[:8].upper()}"
+        self.assertContains(receipt, short_code)
+
+    def test_backup_json_requires_superuser_and_section_filter(self):
+        User = get_user_model()
+        staff_only = User.objects.create_user(username="staff_only", password="pw", is_staff=True, is_superuser=False)
+        self.client.force_login(staff_only)
+        self.assertEqual(self.client.get(reverse("api_backup_json")).status_code, 403)
+
+        self.faculty.is_superuser = True
+        self.faculty.save(update_fields=["is_superuser"])
+        self.client.force_login(self.faculty)
+        b = self.client.get(reverse("api_backup_json"))
+        self.assertEqual(b.status_code, 200)
+        self.assertIn("SG23CSE001", b.content.decode("utf-8"))
+
+        # Section filter works on roster
+        r = self.client.get(f"{reverse('roster_view')}?section=A")
+        self.assertEqual(r.status_code, 200)
+        self.assertContains(r, "SG23CSE001")

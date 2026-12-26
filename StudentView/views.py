@@ -65,8 +65,13 @@ def student_checkin(request, token: str):
         )
 
     eligible_qs = session.course.eligible_students()
-    students = list(eligible_qs)
+    all_students = list(eligible_qs)
     marked_rolls = set(session.records.values_list("student_id", flat=True))
+    # Unmarked students first so latecomers find their name immediately
+    students = [s for s in all_students if s.s_roll not in marked_rolls] + [
+        s for s in all_students if s.s_roll in marked_rolls
+    ]
+    remaining_count = len(all_students) - len(marked_rolls)
     error = ""
     cookie_val, is_new_cookie = get_or_issue_device_cookie(request)
     ip_addr = get_client_ip(request)
@@ -173,6 +178,8 @@ def student_checkin(request, token: str):
             "session": session,
             "students": students,
             "marked_rolls": marked_rolls,
+            "marked_count": len(marked_rolls),
+            "remaining_count": remaining_count,
             "error": error,
             "token": token,
         },

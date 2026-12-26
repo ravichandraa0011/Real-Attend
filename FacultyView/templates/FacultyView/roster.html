@@ -9,6 +9,9 @@
       <p class="page-subtitle">Manage enrolled students, courses, and monitor attendance shortage alerts (&lt;{{ attendance_min_threshold }}%).</p>
     </div>
     <div class="header-actions">
+      {% if request.user.is_superuser %}
+        <a href="{% url 'api_backup_json' %}" class="btn btn-outline">Backup JSON</a>
+      {% endif %}
       <a href="{% url 'export_shortage_csv' %}" class="btn btn-danger-outline">Export Shortage CSV</a>
       <button type="button" class="btn btn-outline" id="openImportModal">Import CSV</button>
       <button type="button" class="btn btn-outline" id="openCourseModal">+ Add Course</button>
@@ -57,7 +60,13 @@
             <option value="{{ y.year }}" {% if year_filter == y.year|stringformat:"s" %}selected{% endif %}>{{ y }}</option>
           {% endfor %}
         </select>
-        {% if branch_filter or year_filter %}
+        <select name="section" class="session-switcher" onchange="this.form.submit()">
+          <option value="">All Sections</option>
+          {% for s in sections %}
+            <option value="{{ s.section }}" {% if section_filter == s.section %}selected{% endif %}>Section {{ s.section }}</option>
+          {% endfor %}
+        </select>
+        {% if branch_filter or year_filter or section_filter %}
           <a href="{% url 'roster_view' %}" class="btn btn-outline btn-sm">Reset</a>
         {% endif %}
       </form>
@@ -101,7 +110,19 @@
                   <span class="student-meta">No sessions yet</span>
                 {% endif %}
               </td>
-              <td style="text-align:right;">
+              <td style="text-align:right; white-space:nowrap;">
+                <button
+                  type="button"
+                  class="btn btn-outline btn-sm"
+                  data-edit-student
+                  data-roll="{{ row.student.s_roll }}"
+                  data-fname="{{ row.student.s_fname }}"
+                  data-lname="{{ row.student.s_lname }}"
+                  data-email="{{ row.student.email }}"
+                  data-branch="{{ row.student.s_branch_id }}"
+                  data-year="{{ row.student.s_year_id }}"
+                  data-section="{{ row.student.s_section_id }}"
+                >Edit</button>
                 <form method="POST" style="display:inline;" onsubmit="return confirm('Remove {{ row.student.s_roll }}?');">
                   {% csrf_token %}
                   <input type="hidden" name="action" value="delete_student" />
@@ -132,6 +153,7 @@
             <th>Faculty</th>
             <th>Cohort</th>
             <th>Credits</th>
+            <th style="text-align:right;">Action</th>
           </tr>
         </thead>
         <tbody>
@@ -142,6 +164,14 @@
               <td>{{ c.faculty_name }}</td>
               <td>{{ c.branch.code }} &bull; Year {{ c.year.year }}{{ c.section.section }}</td>
               <td class="tabular">{{ c.credits }}</td>
+              <td style="text-align:right;">
+                <form method="POST" style="display:inline;" onsubmit="return confirm('Delete course {{ c.code }} and all its sessions?');">
+                  {% csrf_token %}
+                  <input type="hidden" name="action" value="delete_course" />
+                  <input type="hidden" name="course_id" value="{{ c.id }}" />
+                  <button type="submit" class="btn btn-danger-outline btn-sm">Delete</button>
+                </form>
+              </td>
             </tr>
           {% endfor %}
         </tbody>
@@ -237,6 +267,61 @@
     </div>
   </div>
 
+  <!-- Edit Student Modal -->
+  <div class="modal-backdrop" id="editStudentModal" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>Edit Student (<span class="mono" id="editRollLabel"></span>)</h2>
+        <button type="button" class="btn btn-outline btn-icon" data-close="editStudentModal">&times;</button>
+      </div>
+      <form method="POST">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="edit_student" />
+        <input type="hidden" name="s_roll" id="editRollInput" />
+        <div class="modal-body">
+          <div class="form-grid">
+            <div class="field">
+              <label for="editFname">First Name</label>
+              <input type="text" id="editFname" name="s_fname" required />
+            </div>
+            <div class="field">
+              <label for="editLname">Last Name</label>
+              <input type="text" id="editLname" name="s_lname" />
+            </div>
+          </div>
+          <div class="field">
+            <label for="editEmail">University Email</label>
+            <input type="email" id="editEmail" name="email" />
+          </div>
+          <div class="form-grid">
+            <div class="field">
+              <label for="editBranch">Department</label>
+              <select id="editBranch" name="branch_id" required>
+                {% for b in branches %}<option value="{{ b.id }}">{{ b.code }}</option>{% endfor %}
+              </select>
+            </div>
+            <div class="field">
+              <label for="editYear">Year</label>
+              <select id="editYear" name="year_id" required>
+                {% for y in years %}<option value="{{ y.id }}">{{ y }}</option>{% endfor %}
+              </select>
+            </div>
+          </div>
+          <div class="field">
+            <label for="editSection">Section</label>
+            <select id="editSection" name="section_id" required>
+              {% for s in sections %}<option value="{{ s.id }}">Section {{ s.section }}</option>{% endfor %}
+            </select>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close="editStudentModal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Changes</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Add Course Modal -->
   <div class="modal-backdrop" id="courseModal" role="dialog" aria-modal="true">
     <div class="modal-card">
@@ -301,6 +386,19 @@
   document.getElementById("openImportModal")?.addEventListener("click", () => document.getElementById("importModal").classList.add("open"));
   document.getElementById("openStudentModal")?.addEventListener("click", () => document.getElementById("studentModal").classList.add("open"));
   document.getElementById("openCourseModal")?.addEventListener("click", () => document.getElementById("courseModal").classList.add("open"));
+  document.querySelectorAll("[data-edit-student]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.getElementById("editRollLabel").textContent = btn.dataset.roll;
+      document.getElementById("editRollInput").value = btn.dataset.roll;
+      document.getElementById("editFname").value = btn.dataset.fname;
+      document.getElementById("editLname").value = btn.dataset.lname;
+      document.getElementById("editEmail").value = btn.dataset.email;
+      document.getElementById("editBranch").value = btn.dataset.branch;
+      document.getElementById("editYear").value = btn.dataset.year;
+      document.getElementById("editSection").value = btn.dataset.section;
+      document.getElementById("editStudentModal").classList.add("open");
+    });
+  });
   document.querySelectorAll("[data-close]").forEach((btn) => {
     btn.addEventListener("click", () => document.getElementById(btn.dataset.close).classList.remove("open"));
   });

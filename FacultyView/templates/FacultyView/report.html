@@ -19,7 +19,7 @@
       </div>
       <div style="text-align:right; font-size:12.5px; color:#5B6B7F;">
         <div>Generated: {{ generated_at }}</div>
-        <div class="mono">Ref: {{ session.id|slice:":8"|upper }}</div>
+        <div class="mono">Ref: SU-{{ session.id|stringformat:"s"|slice:":8"|upper }}</div>
       </div>
     </div>
 
