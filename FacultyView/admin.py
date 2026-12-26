@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import AttendanceRecord, AttendanceSession, Branch, Course, Section, Student, Year
+from .models import AttendanceRecord, AttendanceSession, AuditLog, Branch, Course, LeaveRequest, Section, Student, Year
 
 admin.site.site_header = "Sharnbasva University — Attendance Admin"
 admin.site.site_title = "SU Attendance Administration"
@@ -46,7 +46,22 @@ class AttendanceSessionAdmin(admin.ModelAdmin):
 
 @admin.register(AttendanceRecord)
 class AttendanceRecordAdmin(admin.ModelAdmin):
-    list_display = ("student", "session", "marked_at", "method", "status", "marked_by", "is_flagged")
+    list_display = ("student", "session", "marked_at", "method", "status", "marked_by", "distance_m", "is_flagged")
     list_filter = ("method", "status", "is_flagged", "session__course")
     search_fields = ("student__s_roll", "student__s_fname", "student__s_lname")
     readonly_fields = ("receipt_code",)
+
+
+@admin.register(LeaveRequest)
+class LeaveRequestAdmin(admin.ModelAdmin):
+    list_display = ("student", "leave_date", "category", "status", "reviewed_by", "created_at")
+    list_filter = ("status", "category")
+    search_fields = ("student__s_roll", "student__s_fname", "reason")
+
+
+@admin.register(AuditLog)
+class AuditLogAdmin(admin.ModelAdmin):
+    list_display = ("created_at", "actor", "action", "target", "ip_address")
+    list_filter = ("action", "actor")
+    search_fields = ("actor", "action", "target", "details")
+    readonly_fields = ("actor", "action", "target", "details", "ip_address", "created_at")

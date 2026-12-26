@@ -11,10 +11,17 @@ urlpatterns = [
     path("roster/", views.roster_view, name="roster_view"),
     path("roster/sample-csv/", views.download_sample_csv, name="download_sample_csv"),
     path("roster/export-shortage/", views.export_shortage_csv, name="export_shortage_csv"),
+    path("leaves/", views.leaves_view, name="leaves_view"),
+    path("audit/", views.audit_log_view, name="audit_log_view"),
+    path("students/<str:s_roll>/notice/", views.student_notice_view, name="student_notice"),
     path("sessions/<uuid:session_id>/report/", views.session_report_view, name="session_report"),
     path("add_manually", views.add_manually, name="add_manually"),
-    # Health check (public, lightweight)
+    # PWA manifest & service worker
+    path("manifest.webmanifest", views.pwa_manifest, name="pwa_manifest"),
+    path("sw.js", views.pwa_service_worker, name="pwa_service_worker"),
+    # Health check & Command Palette search
     path("api/health/", views.api_health, name="api_health"),
+    path("api/command-search/", views.api_command_search, name="api_command_search"),
     path("api/backup/json/", views.api_backup_json, name="api_backup_json"),
     # Protected APIs
     path("api/sessions/start/", views.api_start_session, name="api_start_session"),

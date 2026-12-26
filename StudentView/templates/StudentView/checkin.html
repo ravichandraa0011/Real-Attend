@@ -219,6 +219,8 @@
       <form method="POST" class="card" id="checkinForm">
         {% csrf_token %}
         <input type="hidden" name="device_id" id="deviceIdField" />
+        <input type="hidden" name="latitude" id="latField" />
+        <input type="hidden" name="longitude" id="lonField" />
 
         <label class="step-label" for="studentSearch">
           1. Select your name and USN
@@ -290,6 +292,20 @@
           el.style.display = el.dataset.search.includes(q) ? "flex" : "none";
         });
       });
+
+      // Optional GPS geofence capture when enabled for this session
+      {% if session.enable_geofence %}
+      if (navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            document.getElementById("latField").value = pos.coords.latitude;
+            document.getElementById("lonField").value = pos.coords.longitude;
+          },
+          () => {},
+          { enableHighAccuracy: true, timeout: 6000 }
+        );
+      }
+      {% endif %}
     </script>
   </body>
 </html>

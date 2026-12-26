@@ -21,8 +21,10 @@ from django.views.decorators.http import require_GET, require_POST
 from .models import (
     AttendanceRecord,
     AttendanceSession,
+    AuditLog,
     Branch,
     Course,
+    LeaveRequest,
     Section,
     Student,
     Year,
@@ -30,9 +32,11 @@ from .models import (
 )
 from .utils import (
     api_staff_required,
+    attendance_recovery_plan,
     build_checkin_url,
     csv_safe,
     generate_qr_png_bytes,
+    log_audit,
     serialize_session_state,
     staff_required,
     sync_static_qr_file,
@@ -622,6 +626,17 @@ def api_start_session(request):
     if duration_min in (10, 20, 50, 90):
         expires_at = timezone.now() + timedelta(minutes=duration_min)
 
+    enable_geofence = str(payload.get("enable_geofence", "false")).lower() in ("true", "1", "yes", "on")
+    enforce_geofence = str(payload.get("enforce_geofence", "false")).lower() in ("true", "1", "yes", "on")
+    try:
+        lat = float(payload["latitude"]) if payload.get("latitude") not in (None, "") else None
+        lon = float(payload["longitude"]) if payload.get("longitude") not in (None, "") else None
+        radius_m = max(20, min(2000, int(payload.get("geofence_radius_m", 100))))
+    except (ValueError, TypeError):
+        lat, lon, radius_m = None, None, 100
+    if enable_geofence and (lat is None or lon is None):
+        enable_geofence = False
+
     session = AttendanceSession.objects.create(
         course=course,
         room=room,
@@ -631,8 +646,14 @@ def api_start_session(request):
         require_pin=require_pin,
         pin_code=generate_pin(),
         block_duplicate_device=block_dup,
+        enable_geofence=enable_geofence,
+        latitude=lat,
+        longitude=lon,
+        geofence_radius_m=radius_m,
+        enforce_geofence=enforce_geofence,
         notes=notes,
     )
+    log_audit(request, "session.start", f"{course.code} ({room})", f"pin={require_pin} geo={enable_geofence} r={radius_m}m")
     return JsonResponse({"ok": True, "state": serialize_session_state(request, session)})
 
 
@@ -796,6 +817,206 @@ def api_toggle_student(request, session_id):
         action = "marked"
 
     return JsonResponse({"ok": True, "action": action, "state": serialize_session_state(request, session)})
+
+
+# ---------------------------------------------------------------------------
+# Flagship Features: Leave/OD Queue, Audit Log, Notice Letter, Command Palette, PWA
+# ---------------------------------------------------------------------------
+
+
+@staff_required
+def leaves_view(request):
+    notice = ""
+    if request.method == "POST":
+        leave_id = request.POST.get("leave_id")
+        decision = request.POST.get("decision")
+        review_note = request.POST.get("review_note", "").strip()[:240]
+        lr = get_object_or_404(LeaveRequest.objects.select_related("student", "session"), id=leave_id)
+        if decision in (LeaveRequest.STATUS_APPROVED, LeaveRequest.STATUS_REJECTED):
+            lr.status = decision
+            lr.reviewed_by = request.user.username
+            lr.review_note = review_note
+            lr.reviewed_at = timezone.now()
+            lr.save(update_fields=["status", "reviewed_by", "review_note", "reviewed_at"])
+            # Automatically grant excused OD attendance if tied to a specific session
+            if decision == LeaveRequest.STATUS_APPROVED and lr.session:
+                AttendanceRecord.objects.update_or_create(
+                    session=lr.session,
+                    student=lr.student,
+                    defaults={
+                        "method": AttendanceRecord.METHOD_MANUAL,
+                        "status": AttendanceRecord.STATUS_EXCUSED,
+                        "marked_by": f"od:{request.user.username}",
+                    },
+                )
+            log_audit(request, f"leave.{decision}", lr.student.s_roll, f"{lr.get_category_display()} — {lr.leave_date}")
+            notice = f"Marked {lr.student.s_roll} request as {decision}."
+
+    status_filter = request.GET.get("status", "")
+    qs = LeaveRequest.objects.select_related("student", "student__s_branch", "session", "session__course").all()
+    if status_filter in (LeaveRequest.STATUS_PENDING, LeaveRequest.STATUS_APPROVED, LeaveRequest.STATUS_REJECTED):
+        qs = qs.filter(status=status_filter)
+
+    return render(
+        request,
+        "FacultyView/leaves.html",
+        {
+            "active_nav": "leaves",
+            "leave_rows": list(qs[:120]),
+            "pending_count": LeaveRequest.objects.filter(status=LeaveRequest.STATUS_PENDING).count(),
+            "approved_count": LeaveRequest.objects.filter(status=LeaveRequest.STATUS_APPROVED).count(),
+            "rejected_count": LeaveRequest.objects.filter(status=LeaveRequest.STATUS_REJECTED).count(),
+            "status_filter": status_filter,
+            "notice": notice,
+        },
+    )
+
+
+@staff_required
+def audit_log_view(request):
+    action_filter = request.GET.get("action", "").strip()
+    qs = AuditLog.objects.all()
+    if action_filter:
+        qs = qs.filter(action=action_filter)
+    actions = list(AuditLog.objects.values_list("action", flat=True).distinct().order_by("action"))
+    return render(
+        request,
+        "FacultyView/audit.html",
+        {
+            "active_nav": "audit",
+            "logs": list(qs[:200]),
+            "actions": actions,
+            "action_filter": action_filter,
+            "total_logs": AuditLog.objects.count(),
+        },
+    )
+
+
+@staff_required
+def student_notice_view(request, s_roll):
+    student = get_object_or_404(
+        Student.objects.select_related("s_branch", "s_year", "s_section"),
+        s_roll=s_roll.upper(),
+    )
+    courses = Course.objects.filter(
+        branch=student.s_branch, year=student.s_year, section=student.s_section
+    ).order_by("code")
+    subject_rows = []
+    total_held = 0
+    total_attended = 0
+    threshold = settings.ATTENDANCE_MIN_THRESHOLD
+    for c in courses:
+        held = AttendanceSession.objects.filter(course=c).count()
+        attended = AttendanceRecord.objects.filter(session__course=c, student=student).count()
+        plan = attendance_recovery_plan(attended, held, threshold)
+        total_held += held
+        total_attended += attended
+        subject_rows.append({"course": c, "held": held, "attended": attended, **plan})
+
+    overall = attendance_recovery_plan(total_attended, total_held, threshold)
+    log_audit(request, "notice.view", student.s_roll, f"overall={overall['percentage']}%")
+    return render(
+        request,
+        "FacultyView/shortage_notice.html",
+        {
+            "student": student,
+            "subject_rows": subject_rows,
+            "total_held": total_held,
+            "total_attended": total_attended,
+            "overall": overall,
+            "generated_at": timezone.now().strftime("%d %B %Y"),
+            "ref_code": f"SU-ATT-{timezone.now():%Y%m}-{student.s_roll[-3:]}",
+        },
+    )
+
+
+@api_staff_required
+@require_GET
+def api_command_search(request):
+    """Lightning-fast Ctrl+K command palette search across students, courses, and actions."""
+    q = request.GET.get("q", "").strip()
+    results = []
+
+    actions = [
+        {"type": "action", "title": "Live Attendance Console", "subtitle": "Go to /", "url": reverse("faculty_view")},
+        {"type": "action", "title": "History & Analytics", "subtitle": "Trends & past sessions", "url": reverse("history_view")},
+        {"type": "action", "title": "Student Roster & Courses", "subtitle": "Manage 180 students & CSV import", "url": reverse("roster_view")},
+        {"type": "action", "title": "Leave / OD Approvals", "subtitle": "Review student excusal requests", "url": reverse("leaves_view")},
+        {"type": "action", "title": "Audit Activity Log", "subtitle": "Tamper-evident faculty actions", "url": reverse("audit_log_view")},
+        {"type": "action", "title": "Export Shortage CSV (<75%)", "subtitle": "Download Excel-safe report", "url": reverse("export_shortage_csv")},
+        {"type": "action", "title": "In-Browser Camera QR Scanner", "subtitle": "Open /scan/ PWA scanner", "url": reverse("qr_scanner")},
+    ]
+    ql = q.lower()
+    for a in actions:
+        if not ql or ql in a["title"].lower() or ql in a["subtitle"].lower():
+            results.append(a)
+
+    if q:
+        for st in Student.objects.filter(
+            Q(s_roll__icontains=q) | Q(s_fname__icontains=q) | Q(s_lname__icontains=q)
+        ).select_related("s_branch", "s_section")[:8]:
+            results.append({
+                "type": "student",
+                "title": f"{st.s_roll} — {st.full_name}",
+                "subtitle": f"{st.s_branch.code} Sec {st.s_section.section} • Print Shortage Notice",
+                "url": reverse("student_notice", args=[st.s_roll]),
+            })
+        for c in Course.objects.filter(Q(code__icontains=q) | Q(name__icontains=q))[:5]:
+            results.append({
+                "type": "course",
+                "title": f"{c.code} — {c.name}",
+                "subtitle": f"{c.faculty_name} • Filter History",
+                "url": f"{reverse('history_view')}?course={c.code}",
+            })
+    return JsonResponse({"results": results[:14]})
+
+
+@require_GET
+def pwa_manifest(request):
+    manifest = {
+        "name": f"{settings.INSTITUTION_NAME} — Real-Attend",
+        "short_name": "Real-Attend",
+        "description": "Smart anti-proxy QR attendance platform for Sharnbasva University.",
+        "start_url": "/",
+        "display": "standalone",
+        "background_color": "#0B2545",
+        "theme_color": "#0B2545",
+        "icons": [
+            {
+                "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='40' fill='%230B2545'/%3E%3Cpath d='M96 26L34 52V96C34 137 62 170 96 178C130 170 158 137 158 96V52L96 26Z' fill='%23134074' stroke='%23DFA839' stroke-width='8'/%3E%3Crect x='70' y='70' width='22' height='22' rx='4' fill='%23DFA839'/%3E%3Crect x='100' y='70' width='22' height='22' rx='4' fill='%23FFF'/%3E%3Crect x='70' y='100' width='22' height='22' rx='4' fill='%23FFF'/%3E%3Crect x='100' y='100' width='22' height='22' rx='4' fill='%23DFA839'/%3E%3C/svg%3E",
+                "sizes": "192x192",
+                "type": "image/svg+xml",
+            }
+        ],
+    }
+    return HttpResponse(json.dumps(manifest), content_type="application/manifest+json")
+
+
+@require_GET
+def pwa_service_worker(request):
+    sw = """
+const CACHE = 'real-attend-v1';
+self.addEventListener('install', (e) => {
+  self.skipWaiting();
+});
+self.addEventListener('activate', (e) => {
+  e.waitUntil(clients.claim());
+});
+self.addEventListener('fetch', (e) => {
+  if (e.request.method !== 'GET') return;
+  const url = new URL(e.request.url);
+  if (url.pathname.startsWith('/static/')) {
+    e.respondWith(
+      caches.open(CACHE).then((c) =>
+        c.match(e.request).then((hit) => hit || fetch(e.request).then((r) => { c.put(e.request, r.clone()); return r; }))
+      )
+    );
+  }
+});
+""".strip()
+    response = HttpResponse(sw, content_type="application/javascript")
+    response["Service-Worker-Allowed"] = "/"
+    return response
 
 
 @staff_required

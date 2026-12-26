@@ -1,5 +1,6 @@
 import hashlib
 import io
+import math
 import socket
 import uuid
 from functools import wraps
@@ -11,7 +12,47 @@ from django.core.cache import cache
 from django.http import HttpResponseForbidden, JsonResponse
 from django.urls import reverse
 
-from .models import AttendanceSession
+from .models import AttendanceSession, AuditLog
+
+
+def haversine_meters(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    """Return great-circle distance in meters between two GPS coordinates."""
+    r = 6371000.0
+    phi1, phi2 = math.radians(lat1), math.radians(lat2)
+    dphi = math.radians(lat2 - lat1)
+    dlambda = math.radians(lon2 - lon1)
+    a = math.sin(dphi / 2) ** 2 + math.cos(phi1) * math.cos(phi2) * math.sin(dlambda / 2) ** 2
+    return round(2 * r * math.atan2(math.sqrt(a), math.sqrt(1 - a)), 1)
+
+
+def attendance_recovery_plan(attended: int, total: int, threshold_pct: int = 75) -> dict:
+    """Calculate exact consecutive classes needed to reach threshold, or safe classes skippable."""
+    t = threshold_pct / 100.0
+    if total <= 0:
+        return {"percentage": 100.0, "is_shortage": False, "classes_needed": 0, "safe_to_miss": 0}
+    pct = round((attended / total) * 100, 1)
+    if pct < threshold_pct:
+        # Solve (attended + k) / (total + k) >= t  =>  k >= (t * total - attended) / (1 - t)
+        needed = max(0, math.ceil((t * total - attended) / (1.0 - t)))
+        return {"percentage": pct, "is_shortage": True, "classes_needed": needed, "safe_to_miss": 0}
+    # Solve attended / (total + b) >= t  =>  b <= (attended / t) - total
+    bunk = max(0, math.floor((attended / t) - total))
+    return {"percentage": pct, "is_shortage": False, "classes_needed": 0, "safe_to_miss": bunk}
+
+
+def log_audit(request, action: str, target: str = "", details: str = "") -> None:
+    """Append an immutable institutional audit log entry."""
+    try:
+        actor = request.user.username if getattr(request, "user", None) and request.user.is_authenticated else "anonymous"
+        AuditLog.objects.create(
+            actor=actor,
+            action=action[:60],
+            target=str(target)[:120],
+            details=str(details)[:320],
+            ip_address=get_client_ip(request),
+        )
+    except Exception:
+        pass
 
 
 def detect_local_ip() -> str:
@@ -206,6 +247,7 @@ def serialize_session_state(request, session: AttendanceSession) -> dict:
                 "is_flagged": rec.is_flagged if rec else False,
                 "flag_reason": rec.flag_reason if rec else "",
                 "ip_address": rec.ip_address if rec else "",
+                "distance_m": rec.distance_m if rec else None,
             }
         )
 
@@ -241,6 +283,9 @@ def serialize_session_state(request, session: AttendanceSession) -> dict:
         "pin_code": session.pin_code if session.require_pin else "",
         "require_pin": session.require_pin,
         "block_duplicate_device": session.block_duplicate_device,
+        "enable_geofence": session.enable_geofence,
+        "geofence_radius_m": session.geofence_radius_m,
+        "enforce_geofence": session.enforce_geofence,
         "present_count": present_count,
         "absent_count": max(0, total_eligible - present_count),
         "total_eligible": total_eligible,

@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0B2545" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <title>QR Scanner — {{ institution_name }}</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+    <style>
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background: #071A33;
+        color: #FFFFFF;
+        font-family: "Plus Jakarta Sans", sans-serif;
+        display: flex;
+        flex-direction: column;
+      }
+      header {
+        padding: 16px 20px;
+        background: rgba(11, 37, 69, 0.9);
+        border-bottom: 2px solid #DFA839;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+      header a { color: #FDE68A; text-decoration: none; font-size: 13px; font-weight: 600; }
+      main {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 24px 16px;
+        gap: 18px;
+      }
+      .scanner-frame {
+        position: relative;
+        width: 100%;
+        max-width: 380px;
+        aspect-ratio: 1;
+        border-radius: 24px;
+        overflow: hidden;
+        background: #0D2B52;
+        border: 3px solid rgba(223, 168, 57, 0.65);
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+      }
+      video { width: 100%; height: 100%; object-fit: cover; }
+      .reticle {
+        position: absolute;
+        inset: 16%;
+        border: 2px dashed rgba(223, 168, 57, 0.9);
+        border-radius: 16px;
+        pointer-events: none;
+      }
+      .status-text {
+        font-size: 14px;
+        color: rgba(255,255,255,0.82);
+        text-align: center;
+        max-width: 380px;
+      }
+      .manual-box {
+        width: 100%;
+        max-width: 380px;
+        display: flex;
+        gap: 8px;
+      }
+      .manual-box input {
+        flex: 1;
+        padding: 11px 14px;
+        border-radius: 10px;
+        border: 1px solid rgba(255,255,255,0.22);
+        background: rgba(255,255,255,0.08);
+        color: #FFFFFF;
+        font-size: 13.5px;
+      }
+      .manual-box button {
+        padding: 11px 18px;
+        border: none;
+        border-radius: 10px;
+        background: #DFA839;
+        color: #071A33;
+        font-weight: 800;
+        cursor: pointer;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <strong>{{ institution_name }} — QR Scanner</strong>
+      <a href="{% url 'my_attendance' %}">My Attendance &rarr;</a>
+    </header>
+    <main>
+      <div class="scanner-frame">
+        <video id="cam" playsinline muted></video>
+        <div class="reticle"></div>
+      </div>
+      <div class="status-text" id="scanStatus">Point your camera at the classroom projector QR code.</div>
+      <form class="manual-box" id="manualForm">
+        <input type="url" id="manualUrl" placeholder="Or paste check-in URL..." />
+        <button type="submit">Go</button>
+      </form>
+    </main>
+    <script>
+      const statusEl = document.getElementById("scanStatus");
+      const video = document.getElementById("cam");
+
+      document.getElementById("manualForm").addEventListener("submit", (e) => {
+        e.preventDefault();
+        const url = document.getElementById("manualUrl").value.trim();
+        if (url) window.location.href = url;
+      });
+
+      async function startScanner() {
+        if (!("mediaDevices" in navigator) || !navigator.mediaDevices.getUserMedia) {
+          statusEl.textContent = "Camera access requires HTTPS or localhost. Use your phone camera app or paste the URL below.";
+          return;
+        }
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+          video.srcObject = stream;
+          await video.play();
+          if ("BarcodeDetector" in window) {
+            const detector = new BarcodeDetector({ formats: ["qr_code"] });
+            const loop = async () => {
+              try {
+                const codes = await detector.detect(video);
+                if (codes.length && codes[0].rawValue) {
+                  statusEl.textContent = "QR detected! Opening check-in...";
+                  stream.getTracks().forEach((t) => t.stop());
+                  window.location.href = codes[0].rawValue;
+                  return;
+                }
+              } catch (_) {}
+              requestAnimationFrame(loop);
+            };
+            requestAnimationFrame(loop);
+          } else {
+            statusEl.textContent = "Live camera ready. On browsers without BarcodeDetector, use your phone's native camera app to scan.";
+          }
+        } catch (err) {
+          statusEl.textContent = "Camera permission denied or unavailable. Paste the projector check-in link below.";
+        }
+      }
+      startScanner();
+    </script>
+  </body>
+</html>

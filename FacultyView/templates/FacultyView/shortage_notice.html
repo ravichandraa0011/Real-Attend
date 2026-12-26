@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+
+{% block title %}Attendance Notice — {{ student.s_roll }} | {{ institution_name }}{% endblock %}
+
+{% block content %}
+  <div class="no-print" style="display:flex; justify-content:space-between; align-items:center; margin-bottom:18px;">
+    <a href="{% url 'roster_view' %}" class="btn btn-outline">&larr; Back to Roster</a>
+    <button type="button" class="btn btn-primary" onclick="window.print()">Print Official Notice</button>
+  </div>
+
+  <article class="panel" style="padding:40px; max-width:820px; margin:0 auto;">
+    <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:3px solid #0B2545; padding-bottom:18px; margin-bottom:24px;">
+      <div>
+        <h1 style="margin:0; font-size:24px; color:#0B2545;">{{ institution_name }}</h1>
+        <p style="margin:4px 0 0; font-size:13.5px; color:#5B6B7F;">{{ institution_location }} &bull; Department of {{ student.s_branch.name }}</p>
+      </div>
+      <div style="text-align:right; font-size:12.5px; color:#5B6B7F;">
+        <div class="mono"><strong>Ref:</strong> {{ ref_code }}</div>
+        <div><strong>Date:</strong> {{ generated_at }}</div>
+      </div>
+    </div>
+
+    <div style="text-align:center; margin-bottom:22px;">
+      <h2 style="margin:0; font-size:18px; color:{% if overall.is_shortage %}#B42318{% else %}#0D7A5F{% endif %};">
+        {% if overall.is_shortage %}OFFICIAL ATTENDANCE SHORTAGE NOTICE{% else %}ATTENDANCE ELIGIBILITY CERTIFICATE{% endif %}
+      </h2>
+    </div>
+
+    <p style="font-size:14px; line-height:1.7; color:#1E293B;">
+      To,<br />
+      <strong>{{ student.full_name }}</strong> (<span class="mono">{{ student.s_roll }}</span>)<br />
+      Year {{ student.s_year.year }}, Section {{ student.s_section.section }} &mdash; {{ student.s_branch.code }}
+    </p>
+
+    <p style="font-size:14px; line-height:1.7; color:#334155;">
+      {% if overall.is_shortage %}
+        This is to inform you and your parent/guardian that your current cumulative attendance stands at
+        <strong>{{ overall.percentage }}% ({{ total_attended }}/{{ total_held }} classes)</strong>, which is below the mandatory
+        <strong>{{ attendance_min_threshold }}%</strong> university requirement. You must attend the next
+        <strong>{{ overall.classes_needed }} consecutive class(es)</strong> to regain eligibility.
+      {% else %}
+        Your current cumulative attendance stands at
+        <strong>{{ overall.percentage }}% ({{ total_attended }}/{{ total_held }} classes)</strong>, which satisfies the mandatory
+        <strong>{{ attendance_min_threshold }}%</strong> university requirement.
+      {% endif %}
+    </p>
+
+    <table class="data-table" style="border:1px solid #E2E8F0; margin:20px 0;">
+      <thead>
+        <tr>
+          <th>Course</th>
+          <th>Attended / Held</th>
+          <th>Percentage</th>
+          <th>Recovery / Buffer</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in subject_rows %}
+          <tr>
+            <td><strong>{{ row.course.code }}</strong> — {{ row.course.name }}</td>
+            <td class="mono">{{ row.attended }} / {{ row.held }}</td>
+            <td class="mono" style="font-weight:700;">{{ row.percentage }}%</td>
+            <td>
+              {% if row.held == 0 %}
+                —
+              {% elif row.is_shortage %}
+                <span class="badge badge-flagged">Attend next {{ row.classes_needed }}</span>
+              {% else %}
+                <span class="badge badge-present">Buffer: {{ row.safe_to_miss }} class{{ row.safe_to_miss|pluralize:"es" }}</span>
+              {% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    <div style="display:flex; justify-content:space-between; margin-top:52px; font-size:13px; color:#334155;">
+      <div style="border-top:1px solid #94A3B8; padding-top:8px; width:200px;">Class Coordinator</div>
+      <div style="border-top:1px solid #94A3B8; padding-top:8px; width:200px;">Head of Department (HoD)</div>
+      <div style="border-top:1px solid #94A3B8; padding-top:8px; width:200px;">Parent / Student Signature</div>
+    </div>
+  </article>
+{% endblock %}

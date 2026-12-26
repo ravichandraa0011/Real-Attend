@@ -286,6 +286,40 @@
             <input type="checkbox" name="block_duplicate_device" />
             Block second student check-in from the same device (instead of flagging)
           </label>
+
+          <div style="border-top:1px solid #E2E8F0; padding-top:12px;">
+            <label class="checkbox-row" style="margin-bottom:8px;">
+              <input type="checkbox" name="enable_geofence" id="enableGeoCheck" />
+              Verify student classroom location (GPS geofence)
+            </label>
+            <div id="geoFields" style="display:none; background:#F8FAFC; border:1px solid #E2E8F0; border-radius:10px; padding:12px; gap:10px; flex-direction:column;">
+              <div class="form-grid">
+                <div class="field">
+                  <label for="geoLat">Latitude</label>
+                  <input type="number" step="any" id="geoLat" name="latitude" placeholder="17.3297" />
+                </div>
+                <div class="field">
+                  <label for="geoLon">Longitude</label>
+                  <input type="number" step="any" id="geoLon" name="longitude" placeholder="76.8343" />
+                </div>
+              </div>
+              <div class="form-grid" style="align-items:end;">
+                <div class="field">
+                  <label for="geoRadius">Allowed Radius (meters)</label>
+                  <select id="geoRadius" name="geofence_radius_m">
+                    <option value="50">50 m (Single Hall)</option>
+                    <option value="100" selected>100 m (Block)</option>
+                    <option value="200">200 m (Campus Wing)</option>
+                  </select>
+                </div>
+                <button type="button" class="btn btn-outline btn-sm" id="captureGpsBtn">Use My Location</button>
+              </div>
+              <label class="checkbox-row">
+                <input type="checkbox" name="enforce_geofence" />
+                Strictly block students outside radius (default: flag alert)
+              </label>
+            </div>
+          </div>
         </div>
 
         <div class="modal-footer">
@@ -638,6 +672,26 @@
   document.getElementById("cancelNewSessionModal")?.addEventListener("click", closeModal);
   modal?.addEventListener("click", (e) => { if (e.target === modal) closeModal(); });
 
+  document.getElementById("enableGeoCheck")?.addEventListener("change", (e) => {
+    document.getElementById("geoFields").style.display = e.target.checked ? "flex" : "none";
+  });
+
+  document.getElementById("captureGpsBtn")?.addEventListener("click", () => {
+    if (!navigator.geolocation) {
+      SU.toast("GPS not supported in this browser.", "error");
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        document.getElementById("geoLat").value = pos.coords.latitude.toFixed(6);
+        document.getElementById("geoLon").value = pos.coords.longitude.toFixed(6);
+        SU.toast(`Captured classroom GPS (±${Math.round(pos.coords.accuracy)}m)`);
+      },
+      () => SU.toast("Could not capture GPS location. Enter coordinates manually.", "error"),
+      { enableHighAccuracy: true, timeout: 8000 }
+    );
+  });
+
   document.getElementById("newSessionForm")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const form = e.target;
@@ -649,6 +703,11 @@
       notes: form.notes.value,
       require_pin: form.require_pin.checked,
       block_duplicate_device: form.block_duplicate_device.checked,
+      enable_geofence: form.enable_geofence.checked,
+      enforce_geofence: form.enforce_geofence.checked,
+      latitude: form.latitude.value,
+      longitude: form.longitude.value,
+      geofence_radius_m: Number(form.geofence_radius_m.value),
     };
     const res = await fetch("/api/sessions/start/", {
       method: "POST",

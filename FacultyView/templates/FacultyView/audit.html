@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+
+{% block title %}Audit Activity Log — {{ institution_name }}{% endblock %}
+
+{% block content %}
+  <div class="page-header">
+    <div class="page-title-group">
+      <h1>Institutional Audit Log</h1>
+      <p class="page-subtitle">Immutable trail of faculty sessions, overrides, leave approvals, and security events ({{ total_logs }} total).</p>
+    </div>
+    <div class="header-actions">
+      <form method="GET" style="margin:0;">
+        <select name="action" class="session-switcher" onchange="this.form.submit()">
+          <option value="">All Actions</option>
+          {% for a in actions %}
+            <option value="{{ a }}" {% if action_filter == a %}selected{% endif %}>{{ a }}</option>
+          {% endfor %}
+        </select>
+      </form>
+    </div>
+  </div>
+
+  <section class="panel">
+    <div class="table-scroll">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Timestamp</th>
+            <th>Actor</th>
+            <th>Action</th>
+            <th>Target</th>
+            <th>Details</th>
+            <th>IP</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for log in logs %}
+            <tr>
+              <td class="mono student-meta">{{ log.created_at|date:"d M Y, H:i:s" }}</td>
+              <td style="font-weight:600; color:#0B2545;">{{ log.actor }}</td>
+              <td><span class="badge badge-method mono">{{ log.action }}</span></td>
+              <td class="mono">{{ log.target|default:"—" }}</td>
+              <td class="student-meta">{{ log.details|default:"—" }}</td>
+              <td class="mono student-meta">{{ log.ip_address|default:"—" }}</td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="6" style="text-align:center; padding:36px; color:#5B6B7F;">No audit events recorded yet. Perform any faculty action to see it logged here.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+{% endblock %}

@@ -130,6 +130,8 @@
           <strong>{{ institution_name }}</strong>
           <span>Student Self-Service Attendance Lookup</span>
         </div>
+        <a href="{% url 'qr_scanner' %}" style="margin-right:14px;">Scan QR</a>
+        <a href="{% url 'submit_leave' %}" style="margin-right:14px;">Leave / OD</a>
         <a href="{% url 'login' %}">Faculty Login &rarr;</a>
       </div>
     </header>
@@ -159,6 +161,17 @@
             <div style="text-align:right;">
               <div class="big-pct {% if total_held > 0 and overall_pct < attendance_min_threshold %}warn{% endif %}">{{ overall_pct }}%</div>
               <div style="font-size:12px; color:#5B6B7F;">{{ total_attended }} / {{ total_held }} classes attended</div>
+              {% if total_held > 0 %}
+                {% if overall_plan.is_shortage %}
+                  <div style="margin-top:4px; font-size:12px; font-weight:700; color:#B42318;">
+                    Attend next {{ overall_plan.classes_needed }} class{{ overall_plan.classes_needed|pluralize:"es" }} to reach {{ attendance_min_threshold }}%
+                  </div>
+                {% else %}
+                  <div style="margin-top:4px; font-size:12px; font-weight:700; color:#0D7A5F;">
+                    Safe buffer: can miss {{ overall_plan.safe_to_miss }} class{{ overall_plan.safe_to_miss|pluralize:"es" }}
+                  </div>
+                {% endif %}
+              {% endif %}
             </div>
           </div>
 
@@ -181,9 +194,9 @@
                     {% if row.held == 0 %}
                       <span style="color:#64748B; font-size:12px;">No classes yet</span>
                     {% elif row.is_shortage %}
-                      <span class="pill pill-low">Below {{ attendance_min_threshold }}%</span>
+                      <span class="pill pill-low">Need +{{ row.classes_needed }}</span>
                     {% else %}
-                      <span class="pill pill-ok">Eligible</span>
+                      <span class="pill pill-ok">Safe ({{ row.safe_to_miss }} buffer)</span>
                     {% endif %}
                   </td>
                 </tr>

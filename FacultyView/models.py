@@ -136,6 +136,12 @@ class AttendanceSession(models.Model):
     pin_code = models.CharField(max_length=6, default=generate_pin)
     require_pin = models.BooleanField(default=True)
     block_duplicate_device = models.BooleanField(default=False)
+    # Optional classroom GPS geofence
+    enable_geofence = models.BooleanField(default=False)
+    latitude = models.FloatField(null=True, blank=True)
+    longitude = models.FloatField(null=True, blank=True)
+    geofence_radius_m = models.PositiveIntegerField(default=100)
+    enforce_geofence = models.BooleanField(default=False)  # False = flag, True = block
     notes = models.CharField(max_length=240, blank=True, default="")
 
     class Meta:
@@ -233,9 +239,11 @@ class AttendanceRecord(models.Model):
 
     STATUS_PRESENT = "present"
     STATUS_LATE = "late"
+    STATUS_EXCUSED = "excused"
     STATUS_CHOICES = [
         (STATUS_PRESENT, "Present"),
         (STATUS_LATE, "Late"),
+        (STATUS_EXCUSED, "Approved OD/Leave"),
     ]
 
     receipt_code = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
@@ -250,6 +258,7 @@ class AttendanceRecord(models.Model):
     status = models.CharField(max_length=12, choices=STATUS_CHOICES, default=STATUS_PRESENT)
     marked_by = models.CharField(max_length=80, blank=True, default="qr-self")
     ip_address = models.GenericIPAddressField(null=True, blank=True)
+    distance_m = models.FloatField(null=True, blank=True)
     device_hash = models.CharField(max_length=64, blank=True, default="", db_index=True)
     cookie_hash = models.CharField(max_length=64, blank=True, default="", db_index=True)
     is_flagged = models.BooleanField(default=False, db_index=True)
@@ -261,3 +270,54 @@ class AttendanceRecord(models.Model):
 
     def __str__(self) -> str:
         return f"{self.student.s_roll} — {self.session.course.code} ({self.status})"
+
+
+class LeaveRequest(models.Model):
+    CATEGORY_CHOICES = [
+        ("medical", "Medical Leave"),
+        ("od_event", "On-Duty (Hackathon / Event)"),
+        ("od_sports", "On-Duty (Sports / NSS / NCC)"),
+        ("personal", "Personal Emergency"),
+    ]
+    STATUS_PENDING = "pending"
+    STATUS_APPROVED = "approved"
+    STATUS_REJECTED = "rejected"
+    STATUS_CHOICES = [
+        (STATUS_PENDING, "Pending"),
+        (STATUS_APPROVED, "Approved"),
+        (STATUS_REJECTED, "Rejected"),
+    ]
+
+    student = models.ForeignKey(Student, on_delete=models.CASCADE, related_name="leave_requests")
+    session = models.ForeignKey(
+        AttendanceSession, on_delete=models.SET_NULL, null=True, blank=True, related_name="leave_requests"
+    )
+    leave_date = models.DateField(default=timezone.localdate)
+    category = models.CharField(max_length=20, choices=CATEGORY_CHOICES, default="medical")
+    reason = models.CharField(max_length=400)
+    status = models.CharField(max_length=16, choices=STATUS_CHOICES, default=STATUS_PENDING, db_index=True)
+    reviewed_by = models.CharField(max_length=80, blank=True, default="")
+    review_note = models.CharField(max_length=240, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self) -> str:
+        return f"{self.student.s_roll} — {self.category} ({self.status})"
+
+
+class AuditLog(models.Model):
+    actor = models.CharField(max_length=80, db_index=True)
+    action = models.CharField(max_length=60, db_index=True)
+    target = models.CharField(max_length=120, blank=True, default="")
+    details = models.CharField(max_length=320, blank=True, default="")
+    ip_address = models.GenericIPAddressField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self) -> str:
+        return f"[{self.created_at:%Y-%m-%d %H:%M}] {self.actor}: {self.action} ({self.target})"

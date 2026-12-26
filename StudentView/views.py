@@ -4,14 +4,16 @@ from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
-from FacultyView.models import AttendanceRecord, AttendanceSession, Course, Student
+from FacultyView.models import AttendanceRecord, AttendanceSession, Course, LeaveRequest, Student
 from FacultyView.utils import (
     attach_device_cookie,
+    attendance_recovery_plan,
     build_device_hash,
     clear_pin_failures,
     get_client_ip,
     get_or_issue_device_cookie,
     hash_value,
+    haversine_meters,
     is_pin_locked,
     record_pin_failure,
 )
@@ -128,7 +130,35 @@ def student_checkin(request, token: str):
                         .count()
                     )
 
-                if dup_device and session.block_duplicate_device:
+                # Optional classroom GPS geofence check
+                distance_m = None
+                geo_flag = ""
+                geo_blocked = False
+                if session.enable_geofence and session.latitude is not None and session.longitude is not None:
+                    raw_lat = request.POST.get("latitude", "").strip()
+                    raw_lon = request.POST.get("longitude", "").strip()
+                    if raw_lat and raw_lon:
+                        try:
+                            s_lat, s_lon = float(raw_lat), float(raw_lon)
+                            distance_m = haversine_meters(session.latitude, session.longitude, s_lat, s_lon)
+                            if distance_m > session.geofence_radius_m:
+                                if session.enforce_geofence:
+                                    geo_blocked = True
+                                    error = f"You are {int(distance_m)}m away from the classroom (allowed radius: {session.geofence_radius_m}m)."
+                                else:
+                                    geo_flag = f"Outside classroom radius ({int(distance_m)}m > {session.geofence_radius_m}m)"
+                        except ValueError:
+                            geo_flag = "Invalid GPS coordinates submitted"
+                    else:
+                        if session.enforce_geofence:
+                            geo_blocked = True
+                            error = "Location verification is required for this class. Please allow GPS access and retry."
+                        else:
+                            geo_flag = "GPS location not provided"
+
+                if geo_blocked:
+                    pass
+                elif dup_device and session.block_duplicate_device:
                     error = "This device has already been used to mark attendance in this session. Contact your faculty if you share a device."
                 else:
                     reasons = []
@@ -136,6 +166,8 @@ def student_checkin(request, token: str):
                         reasons.append(f"Shared device/browser also marked {dup_device.student_id}")
                     elif same_ip_count >= ip_threshold:
                         reasons.append(f"Same IP used by {same_ip_count + 1} students in this session")
+                    if geo_flag:
+                        reasons.append(geo_flag)
 
                     is_flagged = bool(reasons)
                     flag_reason = "; ".join(reasons)
@@ -157,6 +189,7 @@ def student_checkin(request, token: str):
                                 status=status,
                                 marked_by="qr-self",
                                 ip_address=ip_addr,
+                                distance_m=distance_m,
                                 device_hash=device_hash,
                                 cookie_hash=cookie_hash,
                                 is_flagged=is_flagged,
@@ -232,7 +265,7 @@ def my_attendance(request):
             for c in courses:
                 held = AttendanceSession.objects.filter(course=c).count()
                 attended = AttendanceRecord.objects.filter(session__course=c, student=student).count()
-                pct = round((attended / held) * 100, 1) if held else 100.0
+                plan = attendance_recovery_plan(attended, held, settings.ATTENDANCE_MIN_THRESHOLD)
                 total_held += held
                 total_attended += attended
                 subject_rows.append(
@@ -240,11 +273,14 @@ def my_attendance(request):
                         "course": c,
                         "held": held,
                         "attended": attended,
-                        "percentage": pct,
-                        "is_shortage": held > 0 and pct < settings.ATTENDANCE_MIN_THRESHOLD,
+                        **plan,
                     }
                 )
-            overall_pct = round((total_attended / total_held) * 100, 1) if total_held else 100.0
+            overall = attendance_recovery_plan(total_attended, total_held, settings.ATTENDANCE_MIN_THRESHOLD)
+            overall_pct = overall["percentage"]
+            overall_plan = overall
+    else:
+        overall_plan = {"percentage": 0.0, "is_shortage": False, "classes_needed": 0, "safe_to_miss": 0}
 
     return render(
         request,
@@ -256,6 +292,53 @@ def my_attendance(request):
             "total_held": total_held,
             "total_attended": total_attended,
             "overall_pct": overall_pct,
+            "overall_plan": overall_plan,
+            "error": error,
+        },
+    )
+
+
+def qr_scanner_view(request):
+    """In-browser PWA camera QR scanner using native BarcodeDetector API."""
+    return render(request, "StudentView/scanner.html")
+
+
+def submit_leave_view(request):
+    """Student Leave / On-Duty (OD) request portal."""
+    notice = ""
+    error = ""
+    if request.method == "POST":
+        usn = request.POST.get("usn", "").strip().upper()
+        category = request.POST.get("category", "medical")
+        leave_date = request.POST.get("leave_date") or str(timezone.localdate())
+        reason = request.POST.get("reason", "").strip()[:400]
+        session_id = request.POST.get("session_id", "").strip()
+
+        student = Student.objects.filter(s_roll=usn, is_active=True).first()
+        if not student:
+            error = f"No active student found for USN {usn}."
+        elif not reason:
+            error = "Please provide a short reason for your request."
+        else:
+            session_obj = AttendanceSession.objects.filter(id=session_id).first() if session_id else None
+            LeaveRequest.objects.create(
+                student=student,
+                session=session_obj,
+                leave_date=leave_date,
+                category=category,
+                reason=reason,
+            )
+            notice = f"Leave/OD request submitted for {student.s_roll}. Faculty will review it shortly."
+
+    recent_sessions = AttendanceSession.objects.select_related("course").order_by("-started_at")[:15]
+    return render(
+        request,
+        "StudentView/leave_submit.html",
+        {
+            "categories": LeaveRequest.CATEGORY_CHOICES,
+            "recent_sessions": recent_sessions,
+            "today": str(timezone.localdate()),
+            "notice": notice,
             "error": error,
         },
     )

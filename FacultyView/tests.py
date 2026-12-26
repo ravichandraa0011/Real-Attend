@@ -277,3 +277,80 @@ class HardenedAttendancePlatformTests(TestCase):
         r = self.client.get(f"{reverse('roster_view')}?section=A")
         self.assertEqual(r.status_code, 200)
         self.assertContains(r, "SG23CSE001")
+
+    def test_geofence_haversine_flag_and_block(self):
+        from FacultyView.utils import haversine_meters
+        # ~0m distance (same hall) vs ~1100m away
+        self.assertLess(haversine_meters(17.3297, 76.8343, 17.3297, 76.8343), 1)
+        self.assertGreater(haversine_meters(17.3297, 76.8343, 17.3397, 76.8343), 900)
+
+        self.session.enable_geofence = True
+        self.session.latitude = 17.3297
+        self.session.longitude = 76.8343
+        self.session.geofence_radius_m = 100
+        self.session.enforce_geofence = True
+        self.session.save()
+
+        url = reverse("student_checkin", args=[self.session.qr_token])
+        # Far away -> strictly blocked
+        resp = self.client.post(url, {
+            "student_roll": self.s1.s_roll, "pin_code": "4321", "device_id": "geo-1",
+            "latitude": "17.3450", "longitude": "76.8343",
+        })
+        self.assertContains(resp, "away from the classroom")
+        self.assertEqual(AttendanceRecord.objects.count(), 0)
+
+        # Inside classroom -> allowed
+        resp = self.client.post(url, {
+            "student_roll": self.s1.s_roll, "pin_code": "4321", "device_id": "geo-1",
+            "latitude": "17.3298", "longitude": "76.8343",
+        })
+        self.assertEqual(resp.status_code, 302)
+        self.assertEqual(AttendanceRecord.objects.count(), 1)
+
+    def test_recovery_plan_math_and_notice_letter(self):
+        from FacultyView.utils import attendance_recovery_plan
+        # 5/10 = 50% -> need (0.75*10 - 5)/0.25 = 10 consecutive classes (15/20 = 75%)
+        low = attendance_recovery_plan(5, 10, 75)
+        self.assertTrue(low["is_shortage"])
+        self.assertEqual(low["classes_needed"], 10)
+        # 9/10 = 90% -> can miss floor(9/0.75 - 10) = 2 classes (9/12 = 75%)
+        high = attendance_recovery_plan(9, 10, 75)
+        self.assertFalse(high["is_shortage"])
+        self.assertEqual(high["safe_to_miss"], 2)
+
+        self.client.force_login(self.faculty)
+        notice = self.client.get(reverse("student_notice", args=[self.s1.s_roll]))
+        self.assertEqual(notice.status_code, 200)
+        self.assertContains(notice, "OFFICIAL ATTENDANCE SHORTAGE NOTICE" if low["is_shortage"] else "Sharnbasva University")
+
+    def test_leave_od_approval_and_audit_log(self):
+        from FacultyView.models import AuditLog, LeaveRequest
+        # Student submits OD request
+        r_sub = self.client.post(reverse("submit_leave"), {
+            "usn": self.s1.s_roll,
+            "category": "od_event",
+            "leave_date": "2026-12-26",
+            "session_id": str(self.session.id),
+            "reason": "Smart India Hackathon finalist",
+        })
+        self.assertEqual(r_sub.status_code, 200)
+        lr = LeaveRequest.objects.get(student=self.s1)
+        self.assertEqual(lr.status, "pending")
+
+        # Faculty approves -> automatically marks excused OD attendance & logs audit entry
+        self.client.force_login(self.faculty)
+        self.client.post(reverse("leaves_view"), {"leave_id": lr.id, "decision": "approved"})
+        rec = AttendanceRecord.objects.get(session=self.session, student=self.s1)
+        self.assertEqual(rec.status, AttendanceRecord.STATUS_EXCUSED)
+        self.assertTrue(AuditLog.objects.filter(action="leave.approved", target=self.s1.s_roll).exists())
+
+    def test_pwa_scanner_and_command_palette(self):
+        self.assertEqual(self.client.get(reverse("pwa_manifest")).status_code, 200)
+        self.assertEqual(self.client.get(reverse("pwa_service_worker")).status_code, 200)
+        self.assertEqual(self.client.get(reverse("qr_scanner")).status_code, 200)
+
+        self.client.force_login(self.faculty)
+        r = self.client.get(f"{reverse('api_command_search')}?q=SG23CSE001")
+        self.assertEqual(r.status_code, 200)
+        self.assertTrue(any("SG23CSE001" in item["title"] for item in r.json()["results"]))
