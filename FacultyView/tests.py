@@ -35,6 +35,7 @@ class HardenedAttendancePlatformTests(TestCase):
             code="22CS51",
             name="Database Management Systems",
             faculty_name="Dr. Shivakumar M.",
+            faculty=self.faculty,
             branch=self.cse,
             year=self.year,
             section=self.section,
@@ -67,6 +68,7 @@ class HardenedAttendancePlatformTests(TestCase):
             course=self.course,
             room="LH-204",
             require_pin=True,
+            block_duplicate_device=False,
             pin_code="4321",
             expires_at=timezone.now() + timedelta(minutes=50),
         )
@@ -226,7 +228,7 @@ class HardenedAttendancePlatformTests(TestCase):
     def test_health_endpoint_and_etag_304(self):
         h = self.client.get(reverse("api_health"))
         self.assertEqual(h.status_code, 200)
-        self.assertEqual(h.json()["status"], "ok")
+        self.assertEqual(h.json(), {"status": "ok"})
 
         self.client.force_login(self.faculty)
         url = reverse("api_session_state", args=[self.session.id])
@@ -333,7 +335,12 @@ class HardenedAttendancePlatformTests(TestCase):
 
     def test_leave_od_approval_and_audit_log(self):
         from FacultyView.models import AuditLog, LeaveRequest
-        # Student submits OD request
+        # Staff submits OD request (anonymous users are redirected to /student-login/)
+        anon = self.client.post(reverse("submit_leave"), {"usn": self.s1.s_roll, "reason": "x"})
+        self.assertEqual(anon.status_code, 302)
+        self.assertIn("/student-login/", anon["Location"])
+
+        self.client.force_login(self.faculty)
         r_sub = self.client.post(reverse("submit_leave"), {
             "usn": self.s1.s_roll,
             "category": "od_event",
@@ -346,7 +353,6 @@ class HardenedAttendancePlatformTests(TestCase):
         self.assertEqual(lr.status, "pending")
 
         # Faculty approves -> automatically marks excused OD attendance & logs audit entry
-        self.client.force_login(self.faculty)
         self.client.post(reverse("leaves_view"), {"leave_id": lr.id, "decision": "approved"})
         rec = AttendanceRecord.objects.get(session=self.session, student=self.s1)
         self.assertEqual(rec.status, AttendanceRecord.STATUS_EXCUSED)
@@ -361,3 +367,175 @@ class HardenedAttendancePlatformTests(TestCase):
         r = self.client.get(f"{reverse('api_command_search')}?q=SG23CSE001")
         self.assertEqual(r.status_code, 200)
         self.assertTrue(any("SG23CSE001" in item["title"] for item in r.json()["results"]))
+
+    # ------------------------------------------------------------------
+    # Phase 5 Security, Integrity & Math Regression Tests
+    # ------------------------------------------------------------------
+
+    def test_flagged_record_is_pending_and_excluded_from_percentage(self):
+        url = reverse("student_checkin", args=[self.session.qr_token])
+        # s1 clean -> present (1/2 = 50%)
+        self.client.post(url, {"student_roll": self.s1.s_roll, "pin_code": "4321", "device_id": "same"})
+        # s2 shared device in flag mode -> pending (excluded from percentage!)
+        self.client.post(url, {"student_roll": self.s2.s_roll, "pin_code": "4321", "device_id": "same"})
+        rec2 = AttendanceRecord.objects.get(student=self.s2)
+        self.assertEqual(rec2.status, AttendanceRecord.STATUS_PENDING)
+        self.assertEqual(self.session.present_count, 1)
+        self.assertEqual(self.session.attendance_percentage, 50.0)
+
+        # Faculty confirms -> now counted (2/2 = 100%)
+        self.client.force_login(self.faculty)
+        self.client.post(
+            reverse("api_toggle_student", args=[self.session.id]),
+            data=json.dumps({"roll": self.s2.s_roll, "status": "confirm"}),
+            content_type="application/json",
+        )
+        self.assertEqual(self.session.present_count, 2)
+        self.assertEqual(self.session.attendance_percentage, 100.0)
+
+    def test_strict_device_mode_blocks_second_usn(self):
+        self.session.block_duplicate_device = True
+        self.session.save(update_fields=["block_duplicate_device"])
+        url = reverse("student_checkin", args=[self.session.qr_token])
+        r1 = self.client.post(url, {"student_roll": self.s1.s_roll, "pin_code": "4321", "device_id": "d1"})
+        self.assertEqual(r1.status_code, 302)
+        r2 = self.client.post(url, {"student_roll": self.s2.s_roll, "pin_code": "4321", "device_id": "d1"})
+        self.assertContains(r2, "already been used")
+        self.assertEqual(AttendanceRecord.objects.count(), 1)
+
+    def test_stateless_hmac_window_token_current_and_previous(self):
+        import time as _t
+        from unittest.mock import patch
+        from FacultyView.models import make_window_token
+
+        self.session.rotate_interval_sec = 20
+        self.session.save(update_fields=["rotate_interval_sec"])
+
+        # At t = 205 (window 10, 5s into window) -> current (10) & prev (9) valid within 12s grace
+        with patch("FacultyView.models.time.time", return_value=205):
+            tok_cur = make_window_token(self.session.id, 10)
+            tok_prev = make_window_token(self.session.id, 9)
+            self.assertTrue(self.session.is_token_valid(tok_cur, grace_seconds=12))
+            self.assertTrue(self.session.is_token_valid(tok_prev, grace_seconds=12))
+
+        # At t = 218 (window 10, 18s into window) -> prev (9) rejected after 12s grace; cur (10) accepted
+        with patch("FacultyView.models.time.time", return_value=218):
+            self.assertTrue(self.session.is_token_valid(tok_cur, grace_seconds=12))
+            self.assertFalse(self.session.is_token_valid(tok_prev, grace_seconds=12))
+
+    def test_pin_lockout_persists_across_ip_change(self):
+        url = reverse("student_checkin", args=[self.session.qr_token])
+        for i in range(5):
+            self.client.post(
+                url,
+                {"student_roll": self.s1.s_roll, "pin_code": "0000", "device_id": f"x{i}"},
+                REMOTE_ADDR=f"10.0.0.{i + 1}",
+            )
+        # Different IP still locked out for same (session, USN)
+        resp = self.client.post(
+            url,
+            {"student_roll": self.s1.s_roll, "pin_code": "4321", "device_id": "new"},
+            REMOTE_ADDR="10.0.0.99",
+        )
+        self.assertContains(resp, "Too many incorrect PIN attempts")
+        self.assertEqual(AttendanceRecord.objects.count(), 0)
+
+    def test_lecturer_a_gets_403_on_lecturer_b_session(self):
+        User = get_user_model()
+        other_lecturer = User.objects.create_user(
+            username="lecturer_b", password="pw", is_staff=True, is_superuser=False
+        )
+        self.client.force_login(other_lecturer)
+        self.assertEqual(self.client.get(reverse("api_session_state", args=[self.session.id])).status_code, 403)
+        self.assertEqual(self.client.post(reverse("api_end_session", args=[self.session.id])).status_code, 403)
+        self.assertEqual(self.client.get(reverse("api_export_csv", args=[self.session.id])).status_code, 403)
+
+    def test_audit_log_is_immutable_via_orm_and_admin(self):
+        from django.contrib.admin.sites import AdminSite
+        from FacultyView.admin import AuditLogAdmin
+        from FacultyView.models import AuditLog
+
+        entry = AuditLog.objects.create(actor="faculty", action="test.event", target="x")
+        with self.assertRaises(PermissionError):
+            entry.action = "tampered"
+            entry.save()
+        with self.assertRaises(PermissionError):
+            entry.delete()
+        with self.assertRaises(PermissionError):
+            AuditLog.objects.filter(pk=entry.pk).delete()
+        with self.assertRaises(PermissionError):
+            AuditLog.objects.filter(pk=entry.pk).update(actor="evil")
+
+        ma = AuditLogAdmin(AuditLog, AdminSite())
+        fake_req = type("R", (), {"user": self.faculty})()
+        self.assertFalse(ma.has_add_permission(fake_req))
+        self.assertFalse(ma.has_change_permission(fake_req, entry))
+        self.assertFalse(ma.has_delete_permission(fake_req, entry))
+
+    def test_gps_high_accuracy_error_and_missing_coords_fail_closed(self):
+        self.session.enable_geofence = True
+        self.session.enforce_geofence = True
+        self.session.latitude = 17.3297
+        self.session.longitude = 76.8343
+        self.session.geofence_radius_m = 100
+        self.session.save()
+
+        url = reverse("student_checkin", args=[self.session.qr_token])
+        # Accuracy 500m rejected
+        r_bad_acc = self.client.post(url, {
+            "student_roll": self.s1.s_roll, "pin_code": "4321", "device_id": "g1",
+            "latitude": "17.3297", "longitude": "76.8343", "accuracy": "500",
+        })
+        self.assertContains(r_bad_acc, "GPS accuracy too low")
+
+        # Missing session coordinates fails closed under enforcement
+        self.session.latitude = None
+        self.session.longitude = None
+        self.session.save(update_fields=["latitude", "longitude"])
+        r_missing = self.client.post(url, {
+            "student_roll": self.s1.s_roll, "pin_code": "4321", "device_id": "g2",
+            "latitude": "17.3297", "longitude": "76.8343",
+        })
+        self.assertContains(r_missing, "coordinates are not configured")
+        self.assertEqual(AttendanceRecord.objects.count(), 0)
+
+    def test_integer_recovery_math_matches_float_for_1_to_200(self):
+        import math
+        from FacultyView.utils import attendance_recovery_plan
+
+        for t in range(1, 201):
+            for a in range(0, t + 1):
+                res = attendance_recovery_plan(a, t, 75)
+                if 4 * a < 3 * t:
+                    expected_k = 3 * t - 4 * a
+                    self.assertTrue(res["is_shortage"], f"Mismatch at {a}/{t}")
+                    self.assertEqual(res["classes_needed"], expected_k, f"k mismatch at {a}/{t}")
+                    self.assertGreaterEqual((a + expected_k) * 4, 3 * (t + expected_k))
+                else:
+                    expected_b = (4 * a - 3 * t) // 3
+                    self.assertFalse(res["is_shortage"], f"Mismatch at {a}/{t}")
+                    self.assertEqual(res["safe_to_miss"], expected_b, f"b mismatch at {a}/{t}")
+                    self.assertGreaterEqual(a * 4, 3 * (t + expected_b))
+
+    def test_open_redirect_and_xff_spoofing_blocked(self):
+        from django.test import RequestFactory, override_settings
+        from FacultyView.utils import get_client_ip
+
+        # Login rejects external open redirect
+        resp = self.client.post(
+            reverse("login"),
+            {"username": "faculty_test", "password": "StrongPassword!123", "next": "https://evil.example/phish"},
+            HTTP_HOST="127.0.0.1:8080",
+        )
+        self.assertEqual(resp.status_code, 302)
+        self.assertEqual(resp["Location"], "/")
+
+        # X-Forwarded-For spoofing ignored when TRUSTED_PROXY_COUNT=0 or picks right hop when =1
+        rf = RequestFactory()
+        req = rf.get("/", REMOTE_ADDR="10.0.0.1", HTTP_X_FORWARDED_FOR="1.2.3.4, 203.0.113.5")
+        with override_settings(TRUSTED_PROXY_COUNT=0):
+            self.assertEqual(get_client_ip(req), "10.0.0.1")
+        with override_settings(TRUSTED_PROXY_COUNT=1):
+            self.assertEqual(get_client_ip(req), "203.0.113.5")
+        with override_settings(TRUSTED_PROXY_COUNT=2):
+            self.assertEqual(get_client_ip(req), "1.2.3.4")
