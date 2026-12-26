@@ -621,6 +621,9 @@ def api_start_session(request):
         rotate_sec = int(payload.get("rotate_interval_sec", 20))
     except (ValueError, TypeError):
         rotate_sec = 20
+    allowed_rotations = (0, 15, 20, 30, 60) if settings.DEBUG else (15, 20, 30, 60)
+    if rotate_sec not in allowed_rotations:
+        rotate_sec = 20
 
     try:
         duration_min = int(payload.get("duration_minutes", 50))
@@ -628,7 +631,7 @@ def api_start_session(request):
         duration_min = 50
 
     require_pin = str(payload.get("require_pin", "true")).lower() in ("true", "1", "yes", "on")
-    block_dup = str(payload.get("block_duplicate_device", "false")).lower() in ("true", "1", "yes", "on")
+    block_dup = str(payload.get("block_duplicate_device", "true")).lower() in ("true", "1", "yes", "on")
 
     course = get_object_or_404(Course, id=course_id)
 

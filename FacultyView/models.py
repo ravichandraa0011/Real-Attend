@@ -156,7 +156,7 @@ class AttendanceSession(models.Model):
 
     pin_code = models.CharField(max_length=6, default=generate_pin)
     require_pin = models.BooleanField(default=True)
-    block_duplicate_device = models.BooleanField(default=False)
+    block_duplicate_device = models.BooleanField(default=True)
     # Optional classroom GPS geofence
     enable_geofence = models.BooleanField(default=False)
     latitude = models.FloatField(null=True, blank=True)

@@ -257,7 +257,7 @@
                 <option value="20" selected>Every 20 seconds</option>
                 <option value="30">Every 30 seconds</option>
                 <option value="60">Every 60 seconds</option>
-                <option value="0">Static (no rotation)</option>
+                {% if debug %}<option value="0">Static (dev only)</option>{% endif %}
               </select>
             </div>
             <div class="field">
@@ -283,8 +283,8 @@
           </label>
 
           <label class="checkbox-row">
-            <input type="checkbox" name="block_duplicate_device" />
-            Block second student check-in from the same device (instead of flagging)
+            <input type="checkbox" name="block_duplicate_device" checked />
+            Block second student check-in from the same device (strict anti-proxy)
           </label>
 
           <div style="border-top:1px solid #E2E8F0; padding-top:12px;">
