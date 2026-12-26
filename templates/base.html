@@ -15,9 +15,19 @@
       rel="stylesheet"
     />
     <link rel="stylesheet" href="{% static 'FacultyView/su_platform.css' %}" />
+    <script>
+      (function () {
+        const saved = localStorage.getItem("su_theme");
+        const prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+        if (saved === "dark" || (!saved && prefersDark)) {
+          document.documentElement.setAttribute("data-theme", "dark");
+        }
+      })();
+    </script>
     {% block extra_head %}{% endblock %}
   </head>
   <body>
+    <a href="#mainContent" class="skip-link">Skip to main content</a>
     <header class="topbar">
       <div class="topbar-inner">
         <a href="{% url 'faculty_view' %}" class="brand">
@@ -51,11 +61,14 @@
 
         <div class="topbar-meta">
           {% block topbar_status %}{% endblock %}
+          <button type="button" class="theme-toggle" id="themeToggleBtn" aria-label="Toggle dark mode" title="Toggle light/dark theme">
+            <span id="themeIcon" aria-hidden="true">&#9790;</span>
+          </button>
           {% if request.user.is_authenticated %}
             <form method="POST" action="{% url 'logout' %}" style="margin:0;">
               {% csrf_token %}
               <button type="submit" class="nav-link" style="background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.2); cursor:pointer;">
-                Sign Out ({{ request.user.username }})
+                Sign Out
               </button>
             </form>
           {% endif %}
@@ -63,7 +76,7 @@
       </div>
     </header>
 
-    <main class="page-container">
+    <main class="page-container" id="mainContent">
       {% block content %}{% endblock %}
     </main>
 
@@ -114,32 +127,56 @@
         }
       };
 
-      // Global Ctrl+K / Cmd+K Command Palette
+      // Light / Dark theme toggle (persisted)
+      (function () {
+        const btn = document.getElementById("themeToggleBtn");
+        const icon = document.getElementById("themeIcon");
+        function sync() {
+          const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+          if (icon) icon.textContent = isDark ? "\u2600" : "\u263E";
+        }
+        sync();
+        btn?.addEventListener("click", () => {
+          const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+          document.documentElement.setAttribute("data-theme", next);
+          localStorage.setItem("su_theme", next);
+          sync();
+        });
+      })();
+
+      // Global Ctrl+K / Cmd+K Command Palette with Up/Down/Enter keyboard nav
       (function () {
         const modal = document.getElementById("cmdPaletteModal");
         const input = document.getElementById("cmdSearchInput");
         const list = document.getElementById("cmdResults");
         if (!modal || !input || !list) return;
+        let selectedIdx = 0;
 
         function esc(s) {
           return String(s ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+        }
+        function updateSelection() {
+          const items = list.querySelectorAll(".cmd-item");
+          items.forEach((el, i) => el.classList.toggle("active", i === selectedIdx));
+          items[selectedIdx]?.scrollIntoView({ block: "nearest" });
         }
         async function query(q) {
           try {
             const res = await fetch(`/api/command-search/?q=${encodeURIComponent(q)}`);
             if (!res.ok) return;
             const data = await res.json();
+            selectedIdx = 0;
             list.innerHTML = data.results.length
-              ? data.results.map((r) => `
-                  <a href="${esc(r.url)}" style="display:flex; justify-content:space-between; align-items:center; padding:10px 12px; border-radius:9px; color:#0F172A; font-size:13.5px;" onmouseover="this.style.background='#F1F5F9'" onmouseout="this.style.background='transparent'">
+              ? data.results.map((r, i) => `
+                  <a href="${esc(r.url)}" class="cmd-item ${i === 0 ? "active" : ""}">
                     <div>
-                      <div style="font-weight:700; color:#0B2545;">${esc(r.title)}</div>
-                      <div style="font-size:12px; color:#5B6B7F;">${esc(r.subtitle)}</div>
+                      <div style="font-weight:700;">${esc(r.title)}</div>
+                      <div style="font-size:12px; color:var(--su-muted);">${esc(r.subtitle)}</div>
                     </div>
-                    <span style="font-size:11px; font-weight:700; color:#64748B; text-transform:uppercase;">${esc(r.type)}</span>
+                    <span style="font-size:10.5px; font-weight:700; color:var(--su-muted); text-transform:uppercase;">${esc(r.type)}</span>
                   </a>
                 `).join("")
-              : `<div style="padding:20px; text-align:center; color:#64748B; font-size:13px;">No matches found.</div>`;
+              : `<div style="padding:20px; text-align:center; color:var(--su-muted); font-size:13px;">No matches found.</div>`;
           } catch (_) {}
         }
         function open() {
@@ -154,7 +191,23 @@
         let timer;
         input.addEventListener("input", () => {
           clearTimeout(timer);
-          timer = setTimeout(() => query(input.value.trim()), 120);
+          timer = setTimeout(() => query(input.value.trim()), 100);
+        });
+        input.addEventListener("keydown", (e) => {
+          const items = list.querySelectorAll(".cmd-item");
+          if (!items.length) return;
+          if (e.key === "ArrowDown") {
+            e.preventDefault();
+            selectedIdx = (selectedIdx + 1) % items.length;
+            updateSelection();
+          } else if (e.key === "ArrowUp") {
+            e.preventDefault();
+            selectedIdx = (selectedIdx - 1 + items.length) % items.length;
+            updateSelection();
+          } else if (e.key === "Enter" && items[selectedIdx]) {
+            e.preventDefault();
+            window.location.href = items[selectedIdx].href;
+          }
         });
         document.addEventListener("keydown", (e) => {
           if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {

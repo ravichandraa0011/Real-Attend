@@ -34,7 +34,7 @@
         <select class="session-switcher" id="sessionSwitcher" aria-label="Switch session">
           {% for s in recent_sessions %}
             <option value="{{ s.id }}" {% if s.id == session.id %}selected{% endif %}>
-              {{ s.course.code }} — {{ s.room }} ({{ s.started_at|date:"d M, H:i" }}){% if s.is_active %} [LIVE]{% endif %}
+              {{ s.course.code }} · {{ s.room }} · {{ s.started_at|date:"d M H:i" }}{% if s.is_active %} ★ LIVE{% endif %}
             </option>
           {% endfor %}
         </select>

@@ -141,7 +141,7 @@
         <h1>Check Your Attendance</h1>
         <p class="sub">Enter your University Seat Number (USN) to view subject-wise attendance and eligibility status.</p>
         <form method="GET" class="lookup-form">
-          <input type="text" name="usn" value="{{ usn }}" placeholder="e.g., SG23CSE001" required />
+          <input type="text" name="usn" value="{{ usn }}" placeholder="e.g., SG23CSE001" aria-label="University Seat Number (USN)" required />
           <button type="submit">View Summary</button>
         </form>
         {% if error %}

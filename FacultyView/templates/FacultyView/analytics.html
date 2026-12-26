@@ -68,6 +68,20 @@
     </div>
   </section>
 
+  <!-- Cohort Risk Distribution Bar -->
+  <section class="panel" style="padding:14px 20px; margin-bottom:20px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; font-size:12.5px; color:var(--su-muted); font-weight:600;">
+      <span>Overall Cohort Distribution ({{ total_students }} students)</span>
+      <span>Healthy &bull; Watch &bull; At-Risk &bull; Critical</span>
+    </div>
+    <div class="risk-bar" role="img" aria-label="Risk tier distribution across cohort">
+      <div class="risk-seg-healthy" style="flex: {{ buckets.healthy }};" title="Healthy: {{ buckets.healthy }}"></div>
+      <div class="risk-seg-watch" style="flex: {{ buckets.watch }};" title="Watch: {{ buckets.watch }}"></div>
+      <div class="risk-seg-risk" style="flex: {{ buckets.at_risk }};" title="At-Risk: {{ buckets.at_risk }}"></div>
+      <div class="risk-seg-crit" style="flex: {{ buckets.critical }};" title="Critical: {{ buckets.critical }}"></div>
+    </div>
+  </section>
+
   <!-- Heatmap + Course Benchmarks -->
   <div class="workspace-grid" style="grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr); margin-bottom:20px;">
     <section class="panel">
