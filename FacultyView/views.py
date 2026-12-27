@@ -398,6 +398,7 @@ def roster_view(request):
                         code=code,
                         name=name,
                         faculty_name=faculty_name,
+                        faculty=request.user,
                         branch_id=branch_id,
                         year_id=year_id,
                         section_id=section_id,

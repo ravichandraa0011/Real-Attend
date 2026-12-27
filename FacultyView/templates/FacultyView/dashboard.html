@@ -245,11 +245,18 @@
         <div class="modal-body">
           <div class="field">
             <label for="courseSelect">Course &amp; Section</label>
-            <select id="courseSelect" name="course_id" required>
-              {% for c in courses %}
-                <option value="{{ c.id }}">{{ c.code }} — {{ c.name }} ({{ c.branch.code }} {{ c.year.year }}{{ c.section.section }})</option>
-              {% endfor %}
-            </select>
+            {% if courses %}
+              <select id="courseSelect" name="course_id" required>
+                {% for c in courses %}
+                  <option value="{{ c.id }}">{{ c.code }} — {{ c.name }} ({{ c.branch.code }} {{ c.year.year }}{{ c.section.section }})</option>
+                {% endfor %}
+              </select>
+            {% else %}
+              <div class="alert alert-error" style="margin:0;">
+                No courses are assigned to your account yet. Ask an admin to assign a course, or
+                <a href="{% url 'roster_view' %}" style="text-decoration:underline; font-weight:700;">create one in Roster &amp; Courses</a>.
+              </div>
+            {% endif %}
           </div>
 
           <div class="field">
@@ -332,7 +339,7 @@
 
         <div class="modal-footer">
           <button type="button" class="btn btn-outline" id="cancelNewSessionModal">Cancel</button>
-          <button type="submit" class="btn btn-primary">Launch Session</button>
+          <button type="submit" class="btn btn-primary" {% if not courses %}disabled{% endif %}>Launch Session</button>
         </div>
       </form>
     </div>
