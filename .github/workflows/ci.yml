@@ -18,9 +18,9 @@ jobs:
       DJANGO_USE_LOCMEM_CACHE: "True"
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7.1.0
         with:
           python-version: "3.11"
           cache: "pip"
@@ -36,6 +36,8 @@ jobs:
           python manage.py check --deploy --fail-level WARNING
 
       - name: Run automated test suite
+        env:
+          DJANGO_SECURE_SSL_REDIRECT: "False"
         run: python manage.py test -v 2
 
       - name: Audit dependencies for known vulnerabilities
