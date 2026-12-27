@@ -37,14 +37,14 @@
           {% for log in logs %}
             <tr>
               <td class="mono student-meta">{{ log.created_at|date:"d M Y, H:i:s" }}</td>
-              <td style="font-weight:600; color:#0B2545;">{{ log.actor }}</td>
+              <td style="font-weight:600; color:var(--su-ink);">{{ log.actor }}</td>
               <td><span class="badge badge-method mono">{{ log.action }}</span></td>
               <td class="mono">{{ log.target|default:"—" }}</td>
               <td class="student-meta">{{ log.details|default:"—" }}</td>
               <td class="mono student-meta">{{ log.ip_address|default:"—" }}</td>
             </tr>
           {% empty %}
-            <tr><td colspan="6" style="text-align:center; padding:36px; color:#5B6B7F;">No audit events recorded yet. Perform any faculty action to see it logged here.</td></tr>
+            <tr><td colspan="6" style="text-align:center; padding:36px; color:var(--su-muted);">No audit events recorded yet. Perform any faculty action to see it logged here.</td></tr>
           {% endfor %}
         </tbody>
       </table>

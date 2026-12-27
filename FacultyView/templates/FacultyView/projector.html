@@ -528,16 +528,20 @@
       }
 
       async function poll() {
+        if (document.hidden) return;
+        const liveText = document.getElementById("projLiveText");
         try {
           const res = await fetch(`/api/sessions/${state.session_id}/state/`, { cache: "no-store" });
-          if (!res.ok) return;
+          if (!res.ok) throw new Error();
           const next = await res.json();
           if (chimeEnabled && next.present_count > prevPresent) playChime();
           prevPresent = next.present_count;
           state = next;
           countdown = next.seconds_remaining;
           render();
-        } catch (_) {}
+        } catch (_) {
+          if (liveText) liveText.textContent = "Reconnecting…";
+        }
       }
 
       function toggleChime() {
@@ -556,6 +560,7 @@
       document.getElementById("fullscreenBtn").addEventListener("click", toggleFullscreen);
 
       document.addEventListener("keydown", (e) => {
+        if (e.ctrlKey || e.metaKey || e.altKey) return; // Never hijack Ctrl+F / Ctrl+S!
         if (e.key === "Escape" && !document.fullscreenElement) {
           window.location.href = `/?session=${encodeURIComponent(state.session_id)}`;
         } else if (e.key.toLowerCase() === "f") {

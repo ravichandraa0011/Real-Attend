@@ -157,7 +157,7 @@
       }
       html, body {
         max-width: 100%;
-        overflow-x: hidden;
+        overflow-x: clip;
       }
       .step-row {
         display: flex;
@@ -221,6 +221,8 @@
         cursor: pointer;
         transition: border-color 140ms var(--ease-out), background 140ms var(--ease-out), transform 110ms var(--ease-out);
       }
+      .st-option:hover { border-color: rgba(200, 150, 46, 0.55); }
+      .st-option:focus-within { outline: 2px solid #DFA839; outline-offset: 1px; }
       .st-option:active { transform: scale(0.985); }
       .st-option.selected {
         border-color: var(--su-gold);
@@ -474,9 +476,27 @@
 
       document.getElementById("studentSearch").addEventListener("input", (e) => {
         const q = e.target.value.trim().toLowerCase();
+        let shown = 0;
         document.querySelectorAll(".st-option").forEach((el) => {
-          el.style.display = el.dataset.search.includes(q) ? "flex" : "none";
+          const ok = el.dataset.search.includes(q);
+          el.style.display = ok ? "flex" : "none";
+          if (ok) shown++;
         });
+        let empty = document.getElementById("chkNoMatch");
+        if (!shown && q) {
+          if (!empty) {
+            empty = document.createElement("div");
+            empty.id = "chkNoMatch";
+            empty.style.cssText = "padding:20px; text-align:center; color:var(--su-muted); font-size:13px;";
+            document.getElementById("studentList").appendChild(empty);
+          }
+          empty.textContent = `No student matches "${q}".`;
+          empty.style.display = "block";
+        } else if (empty) empty.style.display = "none";
+      });
+      document.getElementById("checkinForm")?.addEventListener("submit", () => {
+        const btn = document.querySelector(".submit-btn");
+        if (btn) { btn.disabled = true; btn.textContent = "Verifying check-in…"; }
       });
 
       {% if session.enable_geofence %}

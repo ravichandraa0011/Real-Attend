@@ -3,6 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0B2545" />
     <title>Attendance Verified — {{ institution_name }}</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -10,95 +11,84 @@
       href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
       rel="stylesheet"
     />
+    <script>
+      (function () {
+        const s = localStorage.getItem("su_theme");
+        if (s === "dark" || (!s && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches)) {
+          document.documentElement.setAttribute("data-theme", "dark");
+        }
+      })();
+    </script>
     <style>
+      :root {
+        --bg: #F5F7FB; --surface: #FFFFFF; --border: rgba(15, 23, 42, 0.1);
+        --ink: #0B2545; --muted: #5B6B7F; --royal: #134074;
+        --ok-bg: #ECFDF5; --ok-ink: #0D7A5F;
+      }
+      [data-theme="dark"] {
+        --bg: #060D1A; --surface: #0D1E36; --border: rgba(255, 255, 255, 0.1);
+        --ink: #F8FAFC; --muted: #94A3B8; --royal: #93C5FD;
+        --ok-bg: rgba(13, 122, 95, 0.22); --ok-ink: #34D399;
+      }
       * { box-sizing: border-box; }
       body {
-        margin: 0;
-        min-height: 100vh;
-        font-family: "Plus Jakarta Sans", sans-serif;
-        background: #F3F6FA;
-        color: #0F172A;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        padding: 20px;
+        margin: 0; min-height: 100vh;
+        font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        background: var(--bg); color: var(--ink);
+        display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px;
       }
       .receipt {
-        width: 100%;
-        max-width: 440px;
-        background: #FFFFFF;
-        border: 1px solid #DCE3EC;
-        border-radius: 22px;
-        overflow: hidden;
-        box-shadow: 0 24px 54px -16px rgba(11, 37, 69, 0.2);
-        animation: receiptPop 360ms cubic-bezier(0.23, 1, 0.32, 1) both;
+        width: 100%; max-width: 440px;
+        background: var(--surface); border: 1px solid var(--border);
+        border-radius: 22px; overflow: hidden;
+        box-shadow: 0 24px 54px -16px rgba(7, 26, 51, 0.28);
+        animation: receiptPop 420ms cubic-bezier(0.38, 1.21, 0.22, 1) both;
       }
       @keyframes receiptPop {
-        from { opacity: 0; transform: translateY(12px) scale(0.97); }
+        from { opacity: 0; transform: translateY(14px) scale(0.96); }
         to { opacity: 1; transform: translateY(0) scale(1); }
       }
       .check-circle path {
-        stroke-dasharray: 28;
-        stroke-dashoffset: 28;
-        animation: drawCheck 420ms cubic-bezier(0.23, 1, 0.32, 1) 140ms forwards;
+        stroke-dasharray: 28; stroke-dashoffset: 28;
+        animation: drawCheck 420ms cubic-bezier(0.23, 1, 0.32, 1) 180ms forwards;
       }
-      @keyframes drawCheck {
-        to { stroke-dashoffset: 0; }
-      }
+      @keyframes drawCheck { to { stroke-dashoffset: 0; } }
       @media (prefers-reduced-motion: reduce) {
         .receipt, .check-circle path { animation: none !important; stroke-dashoffset: 0; }
       }
       .receipt-top {
-        background: #0B2545;
-        color: #FFFFFF;
-        padding: 28px 24px 24px;
-        text-align: center;
-        border-bottom: 3px solid #C8962E;
+        background: #0B2545; color: #FFFFFF; padding: 28px 24px 24px;
+        text-align: center; border-bottom: 3px solid #C8962E;
       }
       .check-circle {
-        width: 62px;
-        height: 62px;
-        margin: 0 auto 14px;
-        border-radius: 50%;
-        background: rgba(52, 211, 153, 0.18);
-        border: 2px solid #34D399;
-        display: flex;
-        align-items: center;
-        justify-content: center;
+        width: 62px; height: 62px; margin: 0 auto 14px; border-radius: 50%;
+        background: rgba(52, 211, 153, 0.18); border: 2px solid #34D399;
+        display: flex; align-items: center; justify-content: center;
       }
       .receipt-top h1 { margin: 0; font-size: 22px; font-weight: 800; }
-      .receipt-top p { margin: 6px 0 0; font-size: 13px; color: rgba(255,255,255,0.75); }
-      .receipt-body {
-        padding: 22px 24px;
-      }
+      .receipt-top p { margin: 6px 0 0; font-size: 13px; color: rgba(255, 255, 255, 0.75); }
+      .receipt-body { padding: 22px 24px; }
       .row {
-        display: flex;
-        justify-content: space-between;
-        padding: 10px 0;
-        border-bottom: 1px dashed #E2E8F0;
-        font-size: 13.5px;
+        display: flex; justify-content: space-between; padding: 10px 0;
+        border-bottom: 1px dashed var(--border); font-size: 13.5px;
       }
       .row:last-child { border-bottom: none; }
-      .row span { color: #5B6B7F; }
-      .row strong { color: #0B2545; text-align: right; }
+      .row span { color: var(--muted); }
+      .row strong { color: var(--ink); text-align: right; }
       .mono { font-family: "JetBrains Mono", monospace; }
       .receipt-note {
-        margin-top: 14px;
-        background: #ECFDF5;
-        color: #0D7A5F;
-        padding: 10px 12px;
-        border-radius: 10px;
-        font-size: 12.5px;
-        font-weight: 600;
-        text-align: center;
+        margin-top: 14px; background: var(--ok-bg); color: var(--ok-ink);
+        padding: 10px 12px; border-radius: 10px; font-size: 12.5px; font-weight: 600; text-align: center;
       }
-      .receipt-foot {
-        text-align: center;
-        margin-top: 16px;
-        font-size: 12px;
-        color: #64748B;
+      .receipt-link {
+        display: inline-block; margin-top: 14px; color: var(--royal); font-size: 13px; font-weight: 700;
+        text-decoration: none; padding: 6px 12px; border-radius: 8px;
+        transition: background 140ms ease, transform 120ms ease;
       }
+      .receipt-link:hover { background: rgba(148, 163, 184, 0.14); text-decoration: underline; }
+      .receipt-link:active { transform: scale(0.97); }
+      .receipt-link:focus-visible { outline: 2px solid #DFA839; outline-offset: 2px; }
+      .receipt-foot { text-align: center; margin-top: 16px; font-size: 12px; color: var(--muted); }
     </style>
   </head>
   <body>
@@ -118,8 +108,8 @@
         <div class="row"><span>Receipt Ref</span><strong class="mono">SU-{{ record.receipt_code|stringformat:"s"|slice:":8"|upper }}</strong></div>
 
         <div class="receipt-note">Saved to the official session register. You may safely close this tab.</div>
-        <div style="text-align:center; margin-top:14px;">
-          <a href="{% url 'my_attendance' %}" style="color:#134074; font-size:13px; font-weight:700; text-decoration:none;">View my overall attendance &rarr;</a>
+        <div style="text-align:center;">
+          <a href="{% url 'my_attendance' %}" class="receipt-link">View my overall attendance &rarr;</a>
         </div>
       </div>
     </article>

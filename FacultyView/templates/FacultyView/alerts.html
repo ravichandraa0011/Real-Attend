@@ -19,7 +19,7 @@
 
   {% if notice %}<div class="alert alert-success">{{ notice }}</div>{% endif %}
 
-  <section class="kpi-grid" style="grid-template-columns: repeat(3, minmax(0, 1fr));">
+  <section class="kpi-grid-3">
     <div class="kpi-card">
       <div class="kpi-label">Critical Alerts (&lt;65%)</div>
       <div class="kpi-value danger">{{ critical_count }}</div>
@@ -85,7 +85,7 @@
               </td>
             </tr>
           {% empty %}
-            <tr><td colspan="4" style="text-align:center; padding:36px; color:#0D7A5F; font-weight:600;">No shortage alerts pending!</td></tr>
+            <tr><td colspan="4" style="text-align:center; padding:36px; color:var(--su-success); font-weight:600;">No shortage alerts pending!</td></tr>
           {% endfor %}
         </tbody>
       </table>
@@ -99,7 +99,10 @@
     btn.addEventListener("click", async () => {
       try {
         await navigator.clipboard.writeText(btn.dataset.copyMsg);
-        SU.toast("Warning message copied for SMS / WhatsApp.");
+        const orig = btn.textContent;
+        btn.textContent = "Copied!";
+        SU.toast("Warning message copied for SMS / WhatsApp.", "success");
+        setTimeout(() => { btn.textContent = orig; }, 1600);
       } catch (_) {
         SU.toast("Copy failed.", "error");
       }

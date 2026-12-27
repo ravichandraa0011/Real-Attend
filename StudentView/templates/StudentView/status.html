@@ -3,6 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0B2545" />
     <title>{{ title }} — {{ institution_name }}</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -10,44 +11,69 @@
       href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
       rel="stylesheet"
     />
+    <script>
+      (function () {
+        const s = localStorage.getItem("su_theme");
+        if (s === "dark" || (!s && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches)) {
+          document.documentElement.setAttribute("data-theme", "dark");
+        }
+      })();
+    </script>
     <style>
+      :root {
+        --bg: #F5F7FB; --surface: #FFFFFF; --border: rgba(15, 23, 42, 0.1);
+        --ink: #0B2545; --muted: #5B6B7F; --royal: #134074;
+        --warn-bg: #FEF3C7; --warn-ink: #B45309;
+        --err-bg: #FEF3F2; --err-ink: #B42318;
+        --ok-bg: #ECFDF5; --ok-ink: #0D7A5F;
+      }
+      [data-theme="dark"] {
+        --bg: #060D1A; --surface: #0D1E36; --border: rgba(255, 255, 255, 0.1);
+        --ink: #F8FAFC; --muted: #94A3B8;
+        --warn-bg: rgba(180, 83, 9, 0.24); --warn-ink: #FCD34D;
+        --err-bg: rgba(180, 35, 24, 0.24); --err-ink: #FCA5A5;
+        --ok-bg: rgba(13, 122, 95, 0.24); --ok-ink: #34D399;
+      }
       * { box-sizing: border-box; }
       body {
-        margin: 0;
-        min-height: 100vh;
-        font-family: "Plus Jakarta Sans", sans-serif;
-        background: #F3F6FA;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        padding: 20px;
+        margin: 0; min-height: 100vh;
+        font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        background: var(--bg); color: var(--ink);
+        display: flex; align-items: center; justify-content: center; padding: 20px;
       }
       .box {
-        max-width: 440px;
-        width: 100%;
-        background: #FFFFFF;
-        border: 1px solid #DCE3EC;
-        border-radius: 20px;
-        padding: 36px 28px;
-        text-align: center;
-        box-shadow: 0 18px 40px -16px rgba(11, 37, 69, 0.14);
+        max-width: 440px; width: 100%;
+        background: var(--surface); border: 1px solid var(--border);
+        border-radius: 20px; padding: 36px 28px; text-align: center;
+        box-shadow: 0 20px 44px -16px rgba(7, 26, 51, 0.22);
+        animation: popIn 320ms cubic-bezier(0.38, 1.21, 0.22, 1) both;
       }
+      @keyframes popIn { from { opacity: 0; transform: translateY(10px) scale(0.96); } to { opacity: 1; transform: translateY(0) scale(1); } }
+      @media (prefers-reduced-motion: reduce) { .box { animation: none; } }
       .icon {
-        width: 58px;
-        height: 58px;
-        border-radius: 50%;
-        margin: 0 auto 16px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        background: #FEF3C7;
-        color: #B45309;
+        width: 58px; height: 58px; border-radius: 50%; margin: 0 auto 16px;
+        display: flex; align-items: center; justify-content: center;
+        background: var(--warn-bg); color: var(--warn-ink);
       }
-      .icon.error { background: #FEF3F2; color: #B42318; }
-      .icon.success { background: #ECFDF5; color: #0D7A5F; }
-      h1 { margin: 0 0 10px; font-size: 22px; color: #0B2545; }
-      p { margin: 0; font-size: 14.5px; color: #5B6B7F; line-height: 1.55; }
-      .foot { margin-top: 24px; padding-top: 16px; border-top: 1px solid #E2E8F0; font-size: 12px; color: #64748B; }
+      .icon.error { background: var(--err-bg); color: var(--err-ink); }
+      .icon.success { background: var(--ok-bg); color: var(--ok-ink); }
+      h1 { margin: 0 0 10px; font-size: 22px; color: var(--ink); letter-spacing: -0.02em; }
+      p { margin: 0; font-size: 14.5px; color: var(--muted); line-height: 1.55; }
+      .cta-row {
+        margin-top: 22px; display: flex; gap: 8px; justify-content: center; flex-wrap: wrap;
+      }
+      .cta {
+        display: inline-flex; align-items: center; justify-content: center;
+        padding: 10px 16px; border-radius: 10px; font-size: 13.5px; font-weight: 700;
+        text-decoration: none; transition: transform 140ms ease, background 150ms ease;
+      }
+      .cta-primary { background: var(--royal); color: #FFFFFF; }
+      .cta-primary:hover { background: #1B4F8F; }
+      .cta-ghost { border: 1px solid var(--border); color: var(--ink); background: transparent; }
+      .cta-ghost:hover { background: rgba(148, 163, 184, 0.14); }
+      .cta:active { transform: scale(0.97); }
+      .cta:focus-visible { outline: 2px solid #DFA839; outline-offset: 2px; }
+      .foot { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--border); font-size: 12px; color: var(--muted); }
     </style>
   </head>
   <body>
@@ -61,6 +87,10 @@
       </div>
       <h1>{{ title }}</h1>
       <p>{{ message }}</p>
+      <div class="cta-row">
+        <a href="{% url 'qr_scanner' %}" class="cta cta-primary">Scan New QR</a>
+        <a href="{% url 'my_attendance' %}" class="cta cta-ghost">My Attendance</a>
+      </div>
       <div class="foot">{{ institution_name }}, {{ institution_location }}</div>
     </div>
   </body>

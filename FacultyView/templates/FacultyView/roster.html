@@ -26,7 +26,7 @@
     <div class="alert alert-success">{{ notice }}</div>
   {% endif %}
 
-  <section class="kpi-grid" style="grid-template-columns: repeat(3, minmax(0, 1fr));">
+  <section class="kpi-grid-3">
     <div class="kpi-card">
       <div class="kpi-label">Active Students</div>
       <div class="kpi-value">{{ total_count }}</div>
@@ -48,19 +48,19 @@
   <section class="panel" style="margin-bottom:22px;">
     <div class="toolbar">
       <form method="GET" style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
-        <select name="branch" class="session-switcher" onchange="this.form.submit()">
+        <select name="branch" class="session-switcher" aria-label="Filter by branch" onchange="this.form.submit()">
           <option value="">All Branches</option>
           {% for b in branches %}
             <option value="{{ b.code }}" {% if branch_filter == b.code %}selected{% endif %}>{{ b.code }} — {{ b.name }}</option>
           {% endfor %}
         </select>
-        <select name="year" class="session-switcher" onchange="this.form.submit()">
+        <select name="year" class="session-switcher" aria-label="Filter by year" onchange="this.form.submit()">
           <option value="">All Years</option>
           {% for y in years %}
             <option value="{{ y.year }}" {% if year_filter == y.year|stringformat:"s" %}selected{% endif %}>{{ y }}</option>
           {% endfor %}
         </select>
-        <select name="section" class="session-switcher" onchange="this.form.submit()">
+        <select name="section" class="session-switcher" aria-label="Filter by section" onchange="this.form.submit()">
           <option value="">All Sections</option>
           {% for s in sections %}
             <option value="{{ s.section }}" {% if section_filter == s.section %}selected{% endif %}>Section {{ s.section }}</option>
@@ -413,14 +413,36 @@
   document.querySelectorAll("[data-close]").forEach((btn) => {
     btn.addEventListener("click", () => document.getElementById(btn.dataset.close).classList.remove("open"));
   });
-  document.querySelectorAll(".modal-backdrop").forEach((m) => {
+  document.querySelectorAll(".modal-backdrop:not(#cmdPaletteModal)").forEach((m) => {
     m.addEventListener("click", (e) => { if (e.target === m) m.classList.remove("open"); });
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      document.querySelectorAll(".modal-backdrop.open:not(#cmdPaletteModal)").forEach((m) => m.classList.remove("open"));
+    }
   });
   document.getElementById("studentSearch")?.addEventListener("input", (e) => {
     const q = e.target.value.trim().toLowerCase();
+    let shown = 0;
     document.querySelectorAll("#studentsTable tbody tr[data-search]").forEach((tr) => {
-      tr.style.display = tr.dataset.search.includes(q) ? "" : "none";
+      const ok = tr.dataset.search.includes(q);
+      tr.style.display = ok ? "" : "none";
+      if (ok) shown++;
     });
+    let emptyRow = document.getElementById("rosterNoMatchRow");
+    if (!shown && q) {
+      if (!emptyRow) {
+        emptyRow = document.createElement("tr");
+        emptyRow.id = "rosterNoMatchRow";
+        emptyRow.innerHTML = `<td colspan="6" style="text-align:center; padding:32px; color:var(--su-muted);">No students match "${q.replace(/</g,"&lt;")}".</td>`;
+        document.querySelector("#studentsTable tbody").appendChild(emptyRow);
+      } else {
+        emptyRow.querySelector("td").textContent = `No students match "${q}".`;
+        emptyRow.style.display = "";
+      }
+    } else if (emptyRow) {
+      emptyRow.style.display = "none";
+    }
   });
 </script>
 {% endblock %}

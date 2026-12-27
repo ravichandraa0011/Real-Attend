@@ -144,11 +144,11 @@
           <div class="qr-timer-row">
             <span class="timer-ring-wrap">
               <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
-                <circle cx="12" cy="12" r="9" stroke="#CBD5E1" stroke-width="2.5" fill="none"/>
+                <circle cx="12" cy="12" r="9" stroke="var(--su-border-strong)" stroke-width="2.5" fill="none"/>
                 <circle
                   id="timerArc"
                   cx="12" cy="12" r="9"
-                  stroke="#C8962E"
+                  stroke="var(--su-gold)"
                   stroke-width="2.5"
                   fill="none"
                   stroke-dasharray="56.55"
@@ -195,7 +195,7 @@
               Download QR PNG
             </a>
           </div>
-          <p style="margin:12px 0 0; font-size:11.5px; color:#64748B; text-align:center;">
+          <p style="margin:12px 0 0; font-size:11.5px; color:var(--su-muted); text-align:center;">
             Shortcuts: <span class="mono">/</span> search &bull; <span class="mono">R</span> rotate &bull; <span class="mono">P</span> projector &bull; <span class="mono">N</span> new
           </p>
         </div>
@@ -250,10 +250,6 @@
       <div class="empty-state">
         <h2>No attendance sessions yet</h2>
         <p>Start your first classroom QR session to display a live rotating code and track student check-ins.</p>
-        <button type="button" class="btn btn-outline" id="cloneSessionBtn" title="Clone course, room & settings into a fresh live session">
-          Clone Previous
-        </button>
-
         <button type="button" class="btn btn-gold" id="openNewSessionModal">Start First Session</button>
       </div>
     </div>
@@ -477,8 +473,12 @@
         ? `<button type="button" class="btn btn-success-soft btn-sm" data-confirm-roll="${escapeHtml(row.roll)}" style="margin-right:4px; padding:4px 9px; font-size:11.5px;">Confirm</button>`
         : "";
 
+      const flash = activeFlashes.get(row.roll);
+      const flashCls = flash && flash.expires > Date.now() ? flash.cls : "";
+      if (flash && flash.expires <= Date.now()) activeFlashes.delete(row.roll);
+
       return `
-        <tr class="${row.is_flagged ? "row-flagged" : ""}">
+        <tr data-roll="${escapeHtml(row.roll)}" class="${row.is_flagged ? "row-flagged" : ""} ${flashCls}">
           <td class="mono" style="font-weight:700; color:var(--su-navy);">${escapeHtml(row.roll)}</td>
           <td>
             <div style="display:flex; align-items:center; gap:10px;">
@@ -506,7 +506,7 @@
     }).join("");
 
     tbody.querySelectorAll("[data-toggle-roll]").forEach((btn) => {
-      btn.addEventListener("click", () => toggleStudent(btn.dataset.toggleRoll));
+      btn.addEventListener("click", () => toggleStudent(btn.dataset.toggleRoll, btn));
     });
     tbody.querySelectorAll("[data-late-roll]").forEach((btn) => {
       btn.addEventListener("click", () => setStudentStatus(btn.dataset.lateRoll, "late"));
@@ -516,25 +516,51 @@
     });
   }
 
+  const prevRowMap = new Map();
+  const activeFlashes = new Map();
+  let hasInitialSnapshot = false;
+
   function applyState(nextState) {
     const wasActive = state ? state.is_active : true;
+    const now = Date.now();
+    const qrArrivals = [];
+    if (hasInitialSnapshot && nextState.roster) {
+      nextState.roster.forEach((row) => {
+        const prev = prevRowMap.get(row.roll);
+        if (!prev?.is_flagged && row.is_flagged) {
+          activeFlashes.set(row.roll, { cls: "row-flash-flagged", expires: now + 2600 });
+        } else if ((!prev?.present || prev.marked_at !== row.marked_at) && row.present && row.method === "qr") {
+          activeFlashes.set(row.roll, { cls: "row-flash-qr", expires: now + 2600 });
+          qrArrivals.push(row);
+        }
+      });
+    }
+    hasInitialSnapshot = true;
+    prevRowMap.clear();
+    (nextState.roster || []).forEach((r) => prevRowMap.set(r.roll, {
+      present: r.present, is_flagged: r.is_flagged, marked_at: r.marked_at,
+    }));
+    if (qrArrivals.length === 1) SU.toast(`${qrArrivals[0].name} checked in via QR`, "success");
+    else if (qrArrivals.length > 1) SU.toast(`${qrArrivals.length} students checked in via QR`, "success");
+
     state = nextState;
     localCountdown = state.seconds_remaining;
     if (wasActive && !state.is_active) {
       SU.toast("Session has closed or expired.");
     }
 
-    document.getElementById("kpiPresent").textContent = state.present_count;
+    const pctDecimals = Number.isInteger(Number(state.percentage)) ? 0 : 1;
+    SU.tweenNumber(document.getElementById("kpiPresent"), Number(state.present_count));
     document.getElementById("kpiPresentMeta").textContent = `of ${state.total_eligible} enrolled students`;
-    document.getElementById("kpiAbsent").textContent = state.absent_count;
-    document.getElementById("kpiPct").textContent = `${state.percentage}%`;
+    SU.tweenNumber(document.getElementById("kpiAbsent"), Number(state.absent_count));
+    SU.tweenNumber(document.getElementById("kpiPct"), Number(state.percentage), { decimals: pctDecimals, suffix: "%" });
 
     const progress = document.getElementById("kpiProgress");
     progress.style.width = `${state.percentage}%`;
     progress.className = "progress-fill" + (state.percentage < 60 ? " danger" : state.percentage < 75 ? " warning" : "");
 
     const flaggedEl = document.getElementById("kpiFlagged");
-    flaggedEl.textContent = state.flagged_count;
+    SU.tweenNumber(flaggedEl, Number(state.flagged_count));
     flaggedEl.className = "kpi-value" + (state.flagged_count > 0 ? " danger" : "");
 
     const topPill = document.getElementById("topbarStatusPill");
@@ -596,19 +622,29 @@
     } catch (_) {}
   }
 
-  async function toggleStudent(roll) {
+  async function toggleStudent(roll, btn) {
+    // Optimistic UI toggle for instant tactile feedback
+    const wasPresent = btn?.classList.contains("is-present");
+    if (btn) {
+      btn.classList.toggle("is-present", !wasPresent);
+      btn.textContent = !wasPresent ? "Marked" : "Mark Present";
+    }
     try {
       const res = await fetch(`/api/sessions/${state.session_id}/toggle/`, {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-CSRFToken": SU.getCookie("csrftoken") },
         body: JSON.stringify({ roll }),
       });
+      if (!res.ok) throw new Error();
       const data = await res.json();
       if (data.ok) {
         applyState(data.state);
-        SU.toast(data.action === "marked" ? `Marked ${roll} present` : `Removed ${roll}`);
+        SU.toast(data.action === "marked" ? `Marked ${roll} present` : `Removed ${roll}`, "success");
+      } else {
+        throw new Error(data.error || "Update failed");
       }
     } catch (_) {
+      renderRoster(); // Clean rollback
       SU.toast("Could not update student status.", "error");
     }
   }
@@ -669,58 +705,78 @@
     });
   });
 
-  document.getElementById("rotateQrBtn")?.addEventListener("click", async () => {
-    const res = await fetch(`/api/sessions/${state.session_id}/rotate/`, {
-      method: "POST",
-      headers: { "X-CSRFToken": SU.getCookie("csrftoken") },
+  document.getElementById("rotateQrBtn")?.addEventListener("click", (e) => {
+    SU.withLoading(e.currentTarget, async () => {
+      try {
+        const res = await fetch(`/api/sessions/${state.session_id}/rotate/`, {
+          method: "POST",
+          headers: { "X-CSRFToken": SU.getCookie("csrftoken") },
+        });
+        if (!res.ok) throw new Error();
+        const data = await res.json();
+        if (data.ok) {
+          applyState(data.state);
+          SU.toast("QR token rotated.", "success");
+        }
+      } catch (_) { SU.toast("Could not rotate QR token.", "error"); }
     });
-    const data = await res.json();
-    if (data.ok) {
-      applyState(data.state);
-      SU.toast("QR token rotated.");
-    }
   });
 
-  document.getElementById("regenPinBtn")?.addEventListener("click", async () => {
-    const res = await fetch(`/api/sessions/${state.session_id}/pin/regenerate/`, {
-      method: "POST",
-      headers: { "X-CSRFToken": SU.getCookie("csrftoken") },
+  document.getElementById("regenPinBtn")?.addEventListener("click", (e) => {
+    SU.withLoading(e.currentTarget, async () => {
+      try {
+        const res = await fetch(`/api/sessions/${state.session_id}/pin/regenerate/`, {
+          method: "POST",
+          headers: { "X-CSRFToken": SU.getCookie("csrftoken") },
+        });
+        if (!res.ok) throw new Error();
+        const data = await res.json();
+        if (data.ok) {
+          applyState(data.state);
+          SU.toast(`New classroom PIN: ${data.state.pin_code}`, "success");
+        }
+      } catch (_) { SU.toast("Could not regenerate PIN.", "error"); }
     });
-    const data = await res.json();
-    if (data.ok) {
-      applyState(data.state);
-      SU.toast(`New classroom PIN: ${data.state.pin_code}`);
-    }
   });
 
-  document.getElementById("cloneSessionBtn")?.addEventListener("click", async () => {
+  document.getElementById("cloneSessionBtn")?.addEventListener("click", (e) => {
     if (!state) return;
-    const res = await fetch(`/api/sessions/${state.session_id}/clone/`, {
-      method: "POST",
-      headers: { "X-CSRFToken": SU.getCookie("csrftoken") },
+    SU.withLoading(e.currentTarget, async () => {
+      try {
+        const res = await fetch(`/api/sessions/${state.session_id}/clone/`, {
+          method: "POST",
+          headers: { "X-CSRFToken": SU.getCookie("csrftoken") },
+        });
+        const data = await res.json();
+        if (data.ok) window.location.href = `/?session=${encodeURIComponent(data.state.session_id)}`;
+        else SU.toast(data.error || "Could not clone session.", "error");
+      } catch (_) { SU.toast("Could not clone session.", "error"); }
     });
-    const data = await res.json();
-    if (data.ok) {
-      window.location.href = `/?session=${encodeURIComponent(data.state.session_id)}`;
-    } else {
-      SU.toast(data.error || "Could not clone session.", "error");
-    }
   });
 
-  document.getElementById("extendSessionBtn")?.addEventListener("click", async () => {
-    const res = await fetch(`/api/sessions/${state.session_id}/extend/`, {
-      method: "POST",
-      headers: { "X-CSRFToken": SU.getCookie("csrftoken") },
+  document.getElementById("extendSessionBtn")?.addEventListener("click", (e) => {
+    SU.withLoading(e.currentTarget, async () => {
+      try {
+        const res = await fetch(`/api/sessions/${state.session_id}/extend/`, {
+          method: "POST",
+          headers: { "X-CSRFToken": SU.getCookie("csrftoken") },
+        });
+        if (!res.ok) throw new Error();
+        const data = await res.json();
+        if (data.ok) {
+          applyState(data.state);
+          SU.toast("Session extended by 15 minutes.", "success");
+        }
+      } catch (_) { SU.toast("Could not extend session.", "error"); }
     });
-    const data = await res.json();
-    if (data.ok) {
-      applyState(data.state);
-      SU.toast("Session extended by 15 minutes.");
-    }
   });
 
-  // Fast keyboard shortcuts (disabled while typing inside inputs)
+  // Fast keyboard shortcuts (Escape always closes modal even inside inputs!)
   document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      document.getElementById("newSessionModal")?.classList.remove("open");
+      return;
+    }
     const tag = (e.target.tagName || "").toLowerCase();
     if (tag === "input" || tag === "textarea" || tag === "select" || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === "/") {
@@ -732,8 +788,6 @@
       if (state) window.location.href = `/projector/${state.session_id}/`;
     } else if (e.key === "n" || e.key === "N") {
       document.getElementById("openNewSessionModal")?.click();
-    } else if (e.key === "Escape") {
-      document.getElementById("newSessionModal")?.classList.remove("open");
     }
   });
 
