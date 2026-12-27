@@ -123,9 +123,28 @@ def logout_view(request):
 @staff_required
 def faculty_dashboard(request):
     session_param = request.GET.get("session")
-    session = _get_active_or_latest_session(session_param) if session_param else _get_active_or_latest_session()
-    courses = Course.objects.select_related("branch", "year", "section").all()
-    recent_sessions = AttendanceSession.objects.select_related("course").order_by("-started_at")[:8]
+    if session_param:
+        session = _get_active_or_latest_session(session_param)
+        if not user_owns_session(request.user, session):
+            return custom_403(request, None)
+    else:
+        qs = AttendanceSession.objects.select_related(
+            "course", "course__branch", "course__year", "course__section"
+        ).filter(is_deleted=False)
+        if not request.user.is_superuser:
+            qs = qs.filter(course__faculty=request.user)
+        active = qs.filter(is_active=True).first()
+        if active:
+            active.check_auto_expire()
+        session = active if (active and active.is_active) else qs.order_by("-started_at").first()
+
+    courses_qs = Course.objects.select_related("branch", "year", "section").all()
+    recent_qs = AttendanceSession.objects.select_related("course").filter(is_deleted=False).order_by("-started_at")
+    if not request.user.is_superuser:
+        courses_qs = courses_qs.filter(faculty=request.user)
+        recent_qs = recent_qs.filter(course__faculty=request.user)
+    courses = courses_qs
+    recent_sessions = recent_qs[:8]
 
     state = None
     if session:

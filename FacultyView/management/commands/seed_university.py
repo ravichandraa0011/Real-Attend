@@ -149,19 +149,21 @@ class Command(BaseCommand):
             )
 
         courses_data = [
-            ("22CS51", "Database Management Systems", "Dr. Shivakumar M.", branches["CSE"], years[3], sections["A"], 4),
-            ("22CS52", "Operating Systems", "Prof. Rajeshwari K.", branches["CSE"], years[3], sections["A"], 4),
-            ("22CS53", "Software Engineering & Testing", "Dr. Basavaraj P.", branches["CSE"], years[3], sections["A"], 3),
-            ("22CS51B", "Database Management Systems (Sec B)", "Prof. Anitha S.", branches["CSE"], years[3], sections["B"], 4),
-            ("22CS51C", "Database Management Systems (Sec C)", "Prof. Mahesh R.", branches["CSE"], years[3], sections["C"], 4),
+            ("22CS51", "Database Management Systems", "Dr. Shivakumar M.", "faculty", branches["CSE"], years[3], sections["A"], 4),
+            ("22CS52", "Operating Systems", "Prof. Rajeshwari K.", "lecturer", branches["CSE"], years[3], sections["A"], 4),
+            ("22CS53", "Software Engineering & Testing", "Dr. Basavaraj P.", "faculty", branches["CSE"], years[3], sections["A"], 3),
+            ("22CS51B", "Database Management Systems (Sec B)", "Prof. Anitha S.", "lecturer", branches["CSE"], years[3], sections["B"], 4),
+            ("22CS51C", "Database Management Systems (Sec C)", "Prof. Mahesh R.", "faculty", branches["CSE"], years[3], sections["C"], 4),
         ]
+        users_by_name = {u.username: u for u in User.objects.filter(username__in=("faculty", "lecturer"))}
         courses = {}
-        for code, name, faculty, branch, year, section, credits in courses_data:
+        for code, name, faculty_name, owner_username, branch, year, section, credits in courses_data:
             obj, _ = Course.objects.update_or_create(
                 code=code,
                 defaults={
                     "name": name,
-                    "faculty_name": faculty,
+                    "faculty_name": faculty_name,
+                    "faculty": users_by_name.get(owner_username),
                     "branch": branch,
                     "year": year,
                     "section": section,

@@ -1,8 +1,10 @@
+from django.http import HttpResponse
 from django.urls import path
 
 from . import views
 
 urlpatterns = [
+    path("favicon.ico", lambda r: HttpResponse(status=204), name="favicon"),
     path("login/", views.login_view, name="login"),
     path("logout/", views.logout_view, name="logout"),
     path("", views.faculty_dashboard, name="faculty_view"),
