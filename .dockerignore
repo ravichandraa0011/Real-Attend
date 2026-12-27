@@ -1,0 +1,23 @@
+# VCS & local secrets
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+
+# Local databases & caches
+db.sqlite3
+db.sqlite3-journal
+__pycache__
+*.py[cod]
+*.log
+staticfiles/
+media/
+
+# Docs & editor artifacts not needed in runtime container
+.vscode/
+.idea/
+docs/
+README.md
+PROJECT_DOCUMENTATION.md
+*.bat

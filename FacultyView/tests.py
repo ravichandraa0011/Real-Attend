@@ -610,3 +610,29 @@ class HardenedAttendancePlatformTests(TestCase):
         other = User.objects.create_user(username="other_lec", password="pw", is_staff=True, is_superuser=False)
         self.client.force_login(other)
         self.assertEqual(self.client.post(reverse("api_clone_session", args=[self.session.id])).status_code, 403)
+
+    def test_system_status_access_and_posture(self):
+        url = reverse("system_status")
+        # Anonymous redirects to login
+        r_anon = self.client.get(url)
+        self.assertEqual(r_anon.status_code, 302)
+        self.assertIn("/login/", r_anon["Location"])
+
+        # Non-staff user gets 403
+        User = get_user_model()
+        student_user = User.objects.create_user(username="stu_sys", password="pw", is_staff=False)
+        self.client.force_login(student_user)
+        self.assertEqual(self.client.get(url).status_code, 403)
+
+        # Authenticated staff sees diagnostics & Linux stack
+        self.client.force_login(self.faculty)
+        r = self.client.get(url)
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("no-store", r["Cache-Control"])
+        self.assertContains(r, "Live Security Control Matrix")
+        self.assertContains(r, "Security Posture")
+        self.assertContains(r, "Python")
+        self.assertContains(r, "Django")
+        self.assertContains(r, "Nginx 1.27 Alpine")
+        self.assertContains(r, "PostgreSQL 16 Alpine")
+        self.assertContains(r, "Redis 7 Alpine")

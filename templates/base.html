@@ -83,7 +83,12 @@
     <footer class="site-footer">
       <div class="site-footer-inner">
         <span>&copy; 2026 {{ institution_name }}, {{ institution_location }} &mdash; Smart QR Attendance Platform</span>
-        <span>Dynamic anti-proxy verification enabled</span>
+        <span>
+          Dynamic anti-proxy verification enabled
+          {% if request.user.is_authenticated and request.user.is_staff %}
+            &bull; <a href="{% url 'system_status' %}" style="color:var(--su-gold); font-weight:600;">System Diagnostics</a>
+          {% endif %}
+        </span>
       </div>
     </footer>
 

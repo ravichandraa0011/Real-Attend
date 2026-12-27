@@ -17,6 +17,7 @@ urlpatterns = [
     path("analytics/", views.analytics_view, name="analytics_view"),
     path("alerts/", views.alerts_view, name="alerts_view"),
     path("audit/", views.audit_log_view, name="audit_log_view"),
+    path("system/", views.system_status_view, name="system_status"),
     path("students/<str:s_roll>/notice/", views.student_notice_view, name="student_notice"),
     path("sessions/<uuid:session_id>/report/", views.session_report_view, name="session_report"),
     path("add_manually", views.add_manually, name="add_manually"),

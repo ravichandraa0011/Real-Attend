@@ -6,10 +6,11 @@
 
 **Production-grade, anti-proxy classroom attendance platform built for Sharnbasva University, Kalaburagi.**
 
-[![Python](https://img.shields.io/badge/Python-3.11+-0B2545?style=flat-square&logo=python&logoColor=DFA839)](https://www.python.org/)
-[![Django](https://img.shields.io/badge/Django-4.2%2B-134074?style=flat-square&logo=django&logoColor=white)](https://www.djangoproject.com/)
-[![Security](https://img.shields.io/badge/Security-RBAC%20%7C%20PIN%20Lockout%20%7C%20Anti--Proxy-0D7A5F?style=flat-square)](#security--anti-proxy-hardening)
-[![Tests](https://img.shields.io/badge/Tests-15%2F15%20Passing-0D7A5F?style=flat-square)](#running-tests)
+[![Python](https://img.shields.io/badge/Python-3.12+-0B2545?style=flat-square&logo=python&logoColor=DFA839)](https://www.python.org/)
+[![Django](https://img.shields.io/badge/Django-5.2%20LTS-134074?style=flat-square&logo=django&logoColor=white)](https://www.djangoproject.com/)
+[![Docker](https://img.shields.io/badge/Linux%20Stack-Docker%20%7C%20Nginx%20%7C%20Postgres%20%7C%20Redis-0B2545?style=flat-square&logo=docker&logoColor=2496ED)](#linux--docker-compose-production-stack)
+[![Security](https://img.shields.io/badge/Security-RBAC%20%7C%20HMAC%20QR%20%7C%20Anti--Proxy-0D7A5F?style=flat-square)](#security--anti-proxy-hardening)
+[![Tests](https://img.shields.io/badge/Tests-35%2F35%20Passing-0D7A5F?style=flat-square)](#running-tests)
 [![Institution](https://img.shields.io/badge/Institution-Sharnbasva%20University-C8962E?style=flat-square)](#)
 
 [Overview](#how-it-works) &bull;
@@ -71,6 +72,10 @@ Traditional paper registers and static QR attendance apps break down in real cla
     <td align="center"><img src="docs/screenshots/07-student-receipt-mobile.png" alt="Verified Attendance Receipt" width="320" /></td>
   </tr>
 </table>
+
+### 8. Retention Analytics, Alerts & System Diagnostics Console
+![Retention Analytics Heatmap (Dark Mode)](docs/screenshots/11-analytics-dark-mode.png)
+![System Diagnostics & Linux Production Posture](docs/screenshots/13-system-diagnostics.png)
 
 ---
 
@@ -280,7 +285,52 @@ erDiagram
 
 ---
 
-## Quick Start
+## Linux & Docker Compose Production Stack
+
+**Real-Attend** ships as a hardened, non-root containerized Linux stack ready for viva demos, campus servers, or cloud deployment:
+
+```mermaid
+flowchart LR
+    U["Clients<br/>Faculty / Projector / Student"] --> N["Nginx 1.27 Alpine<br/>Rate Limit • Gzip • Headers"]
+    N -->|/static/| ST[("Static Volume")]
+    N --> W["Gunicorn + Django 5.2 LTS<br/>python:3.12-slim (UID 1001)"]
+    W --> PG[("PostgreSQL 16 Alpine<br/>Persistent Volume")]
+    W --> RD[("Redis 7 Alpine<br/>Lockouts & QR Cache")]
+```
+
+### Quick Start with Docker Compose (Recommended for Linux / Examiners)
+
+```bash
+cp .env.example .env
+# Edit .env and set a strong DJANGO_SECRET_KEY and POSTGRES_PASSWORD
+docker compose up -d --build
+docker compose exec web python manage.py migrate
+docker compose exec -e SEED_FACULTY_PASSWORD="..." -e SEED_ADMIN_PASSWORD="..." -e SEED_LECTURER_PASSWORD="..." web python manage.py seed_university
+```
+
+Or use the included **`Makefile`** shortcuts:
+
+```bash
+make up            # Build & launch Nginx + Gunicorn + Postgres 16 + Redis 7
+make migrate       # Apply database migrations
+make seed          # Seed Sharnbasva University SG23CSE001–180 dataset
+make logs          # Tail web & nginx logs
+make backup        # Timestamped pg_dump SQL backup
+make down          # Stop containers
+```
+
+### Native Linux / macOS Launcher
+
+```bash
+chmod +x start_real_attend.sh
+./start_real_attend.sh
+```
+
+> **Media Security Note:** `media/` is intentionally **not** aliased publicly in `nginx/nginx.conf` so uploaded medical leave certificates stay behind Django access controls.
+
+---
+
+## Quick Start (Local Development)
 
 ### 1. Clone the Repository
 
@@ -334,7 +384,11 @@ To let smartphones on the same Wi-Fi scan and connect, allow inbound **TCP port 
 | `/sessions/<session_id>/report/` | Faculty | Printable official Sharnbasva University attendance register |
 | `/checkin/<token>/` | Public (Token) | Mobile-first student QR check-in page |
 | `/receipt/<uuid>/` | Public (UUID) | Unguessable verified attendance confirmation receipt |
-| `/my-attendance/` | Public | Student self-service lookup by USN (subject-wise % & eligibility) |
+| `/analytics/` | Faculty | Risk tiers, Day×Time absenteeism heatmap, course benchmarks, advising log & proxy anomaly scores |
+| `/alerts/` | Faculty | At-risk student outreach queue, SMS draft copy & email dispatch |
+| `/system/` | Faculty | Live System Diagnostics, runtime telemetry, Security Control Matrix & Linux stack topology |
+| `/my-attendance/` | Student Auth | Student self-service lookup by USN (subject-wise %, recovery math & eligibility) |
+| `/api/backup/` | Superuser | Audited full JSON snapshot export (supports `?redact=1` for PII redaction) |
 | `/admin/` | Staff | Branded Django administration console |
 
 ### Protected REST API Endpoints
@@ -396,12 +450,14 @@ python manage.py check
 python manage.py test -v 2
 ```
 
-Includes **15 automated security and functional tests** covering RBAC redirects/`401`/`403`, token rotation + grace window, auto-expiry, cohort enforcement, PIN brute-force lockout, signed-cookie + `localStorage` proxy detection, UUID receipt privacy, CSV formula injection neutralization, CSV bulk import, shortage CSV export, PIN regeneration, session extension, ETag `304`, health telemetry, and student self-lookup.
+Includes **35 automated security, integrity, retention, and DevOps tests** covering RBAC redirects/`401`/`403`, stateless HMAC token rotation + grace window, auto-expiry, cohort enforcement, shared-cache PIN brute-force lockout, signed-cookie + `localStorage` proxy detection, pending-flag exclusion from percentages, GPS accuracy/fail-closed geofencing, immutable `AuditLog`, course ownership enforcement, open-redirect & `X-Forwarded-For` spoofing defenses, exact integer recovery math (`T = 1..200`), retention analytics/heatmaps, alerts queue, session cloning, and `/system/` diagnostics posture.
 
-### One-Click Windows Exam Launcher & Cloud Deploy
+### One-Click Launchers & Cloud Deploy
 
+- **Linux / Docker Stack:** `docker compose up -d --build` (or `make up`) launches Nginx 1.27 Alpine + non-root Gunicorn/Django 5.2 LTS + PostgreSQL 16 Alpine + Redis 7 Alpine.
+- **Native Linux / macOS:** `./start_real_attend.sh`.
 - **Windows Demo Day:** Double-click `start_real_attend.bat` to apply migrations, open `http://127.0.0.1:8080/`, and launch the server.
-- **Cloud Deployment:** Ready-to-deploy `Procfile`, `render.yaml`, `requirements.prod.txt`, and `.env.example` included at the repository root.
+- **Cloud Deployment:** Ready-to-deploy `Procfile`, `render.yaml`, `requirements.prod.txt`, `.github/workflows/ci.yml`, and `.env.example` included at the repository root.
 
 ---
 

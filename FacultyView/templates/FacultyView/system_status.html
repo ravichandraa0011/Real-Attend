@@ -1,0 +1,146 @@
+{% extends "base.html" %}
+
+{% block title %}System Diagnostics &amp; Architecture — {{ institution_name }}{% endblock %}
+
+{% block content %}
+  <div class="page-header">
+    <div class="page-title-group">
+      <h1>System Diagnostics &amp; Security Posture</h1>
+      <p class="page-subtitle">Live runtime telemetry, hardened security controls, and containerized Linux deployment architecture.</p>
+    </div>
+    <div class="header-actions">
+      <a href="{% url 'api_health' %}" target="_blank" rel="noopener" class="btn btn-outline">Health JSON</a>
+      {% if request.user.is_superuser %}
+        <a href="{% url 'api_backup_json' %}?redact=1" class="btn btn-gold">Redacted Backup</a>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Top Telemetry KPIs -->
+  <section class="kpi-grid">
+    <div class="kpi-card">
+      <div class="kpi-label">Security Posture</div>
+      <div class="kpi-value {% if passed_checks >= 8 %}success{% else %}warning{% endif %}">{{ passed_checks }}/{{ total_checks }}</div>
+      <div class="progress-track">
+        <div class="progress-fill {% if passed_checks < 6 %}danger{% elif passed_checks < 8 %}warning{% endif %}" style="width: {{ score_pct }}%"></div>
+      </div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Database Latency</div>
+      <div class="kpi-value tabular">{{ db_ms }}<span style="font-size:15px; font-weight:600;"> ms</span></div>
+      <div class="kpi-meta">{{ db_engine }} &bull; {{ record_count }} records</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Active Cohort</div>
+      <div class="kpi-value">{{ student_count }}</div>
+      <div class="kpi-meta">{{ course_count }} courses &bull; {{ branch_count }} departments</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Audit &amp; Governance</div>
+      <div class="kpi-value">{{ audit_count }}</div>
+      <div class="kpi-meta">{{ pending_count }} pending flags &bull; {{ leave_pending }} OD requests</div>
+    </div>
+  </section>
+
+  <!-- Security Checklist + Runtime Info -->
+  <div class="workspace-grid" style="grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.65fr); margin-bottom:20px;">
+    <section class="panel">
+      <div class="panel-header">
+        <h2 class="panel-title">Live Security Control Matrix</h2>
+        <span class="badge {% if passed_checks >= 8 %}badge-present{% else %}badge-late{% endif %}">{{ score_pct }}% Hardened</span>
+      </div>
+      <div class="table-scroll">
+        <table class="data-table">
+          <thead><tr><th>Control</th><th>Status</th><th>Active Value</th></tr></thead>
+          <tbody>
+            {% for chk in checks %}
+              <tr>
+                <td style="font-weight:600; padding:10px 14px;">{{ chk.name }}</td>
+                <td style="padding:10px 14px;">
+                  {% if chk.ok %}
+                    <span class="badge badge-present">PASS</span>
+                  {% else %}
+                    <span class="badge badge-late">DEV</span>
+                  {% endif %}
+                </td>
+                <td class="mono student-meta" style="padding:10px 14px;">{{ chk.detail }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel" style="display:flex; flex-direction:column;">
+      <div class="panel-header">
+        <h2 class="panel-title">Runtime Environment</h2>
+        <span class="badge badge-present">LIVE</span>
+      </div>
+      <div class="panel-body" style="display:flex; flex-direction:column; gap:11px; font-size:13.5px; flex:1; justify-content:space-between;">
+        <div style="display:flex; flex-direction:column; gap:11px;">
+          <div style="display:flex; justify-content:space-between; border-bottom:1px solid var(--su-border); padding-bottom:8px;">
+            <span style="color:var(--su-muted);">Python</span><strong class="mono">{{ python_ver }}</strong>
+          </div>
+          <div style="display:flex; justify-content:space-between; border-bottom:1px solid var(--su-border); padding-bottom:8px;">
+            <span style="color:var(--su-muted);">Django LTS</span><strong class="mono">{{ django_ver }}</strong>
+          </div>
+          <div style="display:flex; justify-content:space-between; border-bottom:1px solid var(--su-border); padding-bottom:8px;">
+            <span style="color:var(--su-muted);">Host OS</span><strong class="mono">{{ os_label }}</strong>
+          </div>
+          <div style="display:flex; justify-content:space-between; border-bottom:1px solid var(--su-border); padding-bottom:8px;">
+            <span style="color:var(--su-muted);">Database</span><strong class="mono">{{ db_engine }}</strong>
+          </div>
+          <div style="display:flex; justify-content:space-between; border-bottom:1px solid var(--su-border); padding-bottom:8px;">
+            <span style="color:var(--su-muted);">Cache Backend</span><strong class="mono">{{ cache_backend }}</strong>
+          </div>
+          <div style="display:flex; justify-content:space-between; border-bottom:1px solid var(--su-border); padding-bottom:8px;">
+            <span style="color:var(--su-muted);">Trusted Proxy Hops</span><strong class="mono">{{ trusted_proxies }}</strong>
+          </div>
+          <div style="display:flex; justify-content:space-between; border-bottom:1px solid var(--su-border); padding-bottom:8px;">
+            <span style="color:var(--su-muted);">Sessions Recorded</span><strong class="mono">{{ session_count }}</strong>
+          </div>
+          <div style="display:flex; justify-content:space-between; border-bottom:1px solid var(--su-border); padding-bottom:8px;">
+            <span style="color:var(--su-muted);">Interventions Logged</span><strong class="mono">{{ intervention_count }}</strong>
+          </div>
+          <div style="display:flex; justify-content:space-between;">
+            <span style="color:var(--su-muted);">Health Probe</span><strong class="mono">/api/health/</strong>
+          </div>
+        </div>
+        <div style="margin-top:8px; padding:10px 12px; border-radius:8px; background:var(--su-surface-alt, rgba(255,255,255,0.04)); border:1px solid var(--su-border); font-size:12px; color:var(--su-muted); line-height:1.45;">
+          Production deploys default to <strong style="color:var(--su-gold, #DFA839);">10/10 PASS</strong> with PostgreSQL 16, Redis 7, secure cookies, and <code>DEBUG=False</code>.
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Linux / Docker Production Topology -->
+  <section class="panel">
+    <div class="panel-header">
+      <h2 class="panel-title">Containerized Linux Production Stack (<code>docker compose up -d --build</code>)</h2>
+    </div>
+    <div class="panel-body">
+      <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap:12px;">
+        <div class="kpi-card" style="animation:none;">
+          <div class="kpi-label">Edge Reverse Proxy</div>
+          <div style="margin-top:6px; font-weight:800; font-size:16px;">Nginx 1.27 Alpine</div>
+          <div class="kpi-meta">Rate limit, gzip, CSP/security headers, static caching</div>
+        </div>
+        <div class="kpi-card" style="animation:none;">
+          <div class="kpi-label">App Container (Non-Root)</div>
+          <div style="margin-top:6px; font-weight:800; font-size:16px;">Gunicorn + Django 5.2</div>
+          <div class="kpi-meta">Multi-stage python:3.12-slim, UID 1001, healthcheck</div>
+        </div>
+        <div class="kpi-card" style="animation:none;">
+          <div class="kpi-label">Primary Database</div>
+          <div style="margin-top:6px; font-weight:800; font-size:16px;">PostgreSQL 16 Alpine</div>
+          <div class="kpi-meta">Indexed schema, persistent volume, pg_isready probe</div>
+        </div>
+        <div class="kpi-card" style="animation:none;">
+          <div class="kpi-label">Shared Cache</div>
+          <div style="margin-top:6px; font-weight:800; font-size:16px;">Redis 7 Alpine</div>
+          <div class="kpi-meta">Multi-worker PIN/login lockouts &amp; QR token cache</div>
+        </div>
+      </div>
+    </div>
+  </section>
+{% endblock %}

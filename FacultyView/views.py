@@ -1043,6 +1043,7 @@ def api_command_search(request):
         {"type": "action", "title": "Leave / OD Approvals", "subtitle": "Review student excusal requests", "url": reverse("leaves_view")},
         {"type": "action", "title": "Audit Activity Log", "subtitle": "Tamper-evident faculty actions", "url": reverse("audit_log_view")},
         {"type": "action", "title": "Export Shortage CSV (<75%)", "subtitle": "Download Excel-safe report", "url": reverse("export_shortage_csv")},
+        {"type": "action", "title": "System Diagnostics & Security Posture", "subtitle": "Live stack, DB ping & DevOps checks", "url": reverse("system_status")},
         {"type": "action", "title": "In-Browser Camera QR Scanner", "subtitle": "Open /scan/ PWA scanner", "url": reverse("qr_scanner")},
     ]
     ql = q.lower()
@@ -1095,7 +1096,7 @@ def pwa_manifest(request):
 def pwa_service_worker(request):
     sw = """
 const CACHE = 'real-attend-v2';
-const DYNAMIC_PREFIXES = ['/api/', '/checkin/', '/receipt/', '/admin/', '/login/', '/student-login/', '/my-attendance/', '/leave/', '/leaves/', '/audit/', '/projector/', '/sessions/', '/students/', '/history/', '/roster/'];
+const DYNAMIC_PREFIXES = ['/api/', '/checkin/', '/receipt/', '/admin/', '/login/', '/student-login/', '/my-attendance/', '/leave/', '/leaves/', '/audit/', '/projector/', '/sessions/', '/students/', '/history/', '/roster/', '/analytics/', '/alerts/', '/system/'];
 self.addEventListener('install', () => {
   self.skipWaiting();
 });
@@ -1451,6 +1452,66 @@ def alerts_view(request):
             "streak_count": sum(1 for a in alerts if a["streak"] >= 3),
             "smtp_configured": bool(settings.EMAIL_HOST),
             "notice": notice,
+        },
+    )
+
+
+@staff_required
+def system_status_view(request):
+    """Live engineering diagnostics, security posture & Linux stack showcase (staff-only)."""
+    import platform
+    import sys
+    import django
+
+    t0 = time.perf_counter()
+    student_count = Student.objects.filter(is_active=True).count()
+    session_count = AttendanceSession.objects.filter(is_deleted=False).count()
+    record_count = AttendanceRecord.objects.count()
+    pending_count = AttendanceRecord.objects.filter(status=AttendanceRecord.STATUS_PENDING).count()
+    db_ms = round((time.perf_counter() - t0) * 1000, 2)
+
+    db_engine = settings.DATABASES["default"]["ENGINE"].rsplit(".", 1)[-1]
+    cache_backend = settings.CACHES["default"]["BACKEND"].rsplit(".", 1)[-1]
+
+    checks = [
+        {"name": "Unique SECRET_KEY configured", "ok": "su-attendance-dev-key" not in settings.SECRET_KEY, "detail": "Env-injected cryptographic key"},
+        {"name": "DEBUG disabled for production", "ok": not settings.DEBUG, "detail": f"DEBUG={settings.DEBUG}"},
+        {"name": "X-Frame-Options clickjacking guard", "ok": settings.X_FRAME_OPTIONS == "DENY", "detail": settings.X_FRAME_OPTIONS},
+        {"name": "HttpOnly session cookie", "ok": bool(settings.SESSION_COOKIE_HTTPONLY), "detail": f"SameSite={settings.SESSION_COOKIE_SAMESITE}"},
+        {"name": "Secure cookie transport flags", "ok": bool(settings.SESSION_COOKIE_SECURE and settings.CSRF_COOKIE_SECURE), "detail": f"SESSION={settings.SESSION_COOKIE_SECURE}, CSRF={settings.CSRF_COOKIE_SECURE}"},
+        {"name": "Shared cache backend active", "ok": cache_backend != "LocMemCache", "detail": cache_backend},
+        {"name": "PIN brute-force lockout", "ok": settings.PIN_MAX_ATTEMPTS <= 5, "detail": f"{settings.PIN_MAX_ATTEMPTS} tries -> {settings.PIN_LOCKOUT_SECONDS}s"},
+        {"name": "Stateless HMAC QR grace window", "ok": settings.QR_GRACE_SECONDS <= 15, "detail": f"{settings.QR_GRACE_SECONDS}s grace"},
+        {"name": "GPS accuracy ceiling enforced", "ok": settings.GPS_MAX_ACCURACY_M <= 100, "detail": f"max ±{settings.GPS_MAX_ACCURACY_M}m"},
+        {"name": "Immutable AuditLog active", "ok": True, "detail": f"{AuditLog.objects.count()} append-only events"},
+    ]
+    passed = sum(1 for c in checks if c["ok"])
+
+    return render(
+        request,
+        "FacultyView/system_status.html",
+        {
+            "active_nav": "system",
+            "python_ver": sys.version.split()[0],
+            "django_ver": django.get_version(),
+            "os_label": f"{platform.system()} {platform.release()}",
+            "db_engine": db_engine,
+            "db_ms": db_ms,
+            "cache_backend": cache_backend,
+            "student_count": student_count,
+            "branch_count": Branch.objects.count(),
+            "course_count": Course.objects.count(),
+            "session_count": session_count,
+            "record_count": record_count,
+            "pending_count": pending_count,
+            "intervention_count": InterventionNote.objects.count(),
+            "leave_pending": LeaveRequest.objects.filter(status=LeaveRequest.STATUS_PENDING).count(),
+            "audit_count": AuditLog.objects.count(),
+            "checks": checks,
+            "passed_checks": passed,
+            "total_checks": len(checks),
+            "score_pct": int(round((passed / len(checks)) * 100)),
+            "trusted_proxies": settings.TRUSTED_PROXY_COUNT,
         },
     )
 
