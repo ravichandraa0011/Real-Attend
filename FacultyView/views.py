@@ -1095,13 +1095,17 @@ def pwa_manifest(request):
 @require_GET
 def pwa_service_worker(request):
     sw = """
-const CACHE = 'real-attend-v2';
+const CACHE = 'real-attend-v3';
 const DYNAMIC_PREFIXES = ['/api/', '/checkin/', '/receipt/', '/admin/', '/login/', '/student-login/', '/my-attendance/', '/leave/', '/leaves/', '/audit/', '/projector/', '/sessions/', '/students/', '/history/', '/roster/', '/analytics/', '/alerts/', '/system/'];
 self.addEventListener('install', () => {
   self.skipWaiting();
 });
 self.addEventListener('activate', (e) => {
-  e.waitUntil(clients.claim());
+  e.waitUntil(
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then(() => clients.claim())
+  );
 });
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
@@ -1110,16 +1114,22 @@ self.addEventListener('fetch', (e) => {
     return; // Never cache dynamic or authenticated routes
   }
   if (url.pathname.startsWith('/static/')) {
+    // Network-first so UI/CSS updates appear immediately; fall back to cache offline
     e.respondWith(
-      caches.open(CACHE).then((c) =>
-        c.match(e.request).then((hit) => hit || fetch(e.request).then((r) => { c.put(e.request, r.clone()); return r; }))
-      )
+      fetch(e.request)
+        .then((r) => {
+          const copy = r.clone();
+          caches.open(CACHE).then((c) => c.put(e.request, copy));
+          return r;
+        })
+        .catch(() => caches.match(e.request))
     );
   }
 });
 """.strip()
     response = HttpResponse(sw, content_type="application/javascript")
     response["Service-Worker-Allowed"] = "/"
+    response["Cache-Control"] = "no-store"
     return response
 
 
