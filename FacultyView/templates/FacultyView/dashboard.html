@@ -161,7 +161,7 @@
 
           <div class="qr-actions">
             <a href="{% url 'projector_view' session.id %}" class="btn btn-primary btn-sm">Launch Projector</a>
-            <a href="{{ state.checkin_url }}" target="_blank" rel="noopener" class="btn btn-outline btn-sm" id="openStudentPreview">
+            <a href="/checkin/{{ state.qr_token }}/" target="_blank" rel="noopener" class="btn btn-outline btn-sm" id="openStudentPreview">
               Test Student View
             </a>
           </div>
@@ -510,7 +510,7 @@
     const urlEl = document.getElementById("checkinUrlText");
     const previewEl = document.getElementById("openStudentPreview");
     if (urlEl) urlEl.textContent = state.checkin_url;
-    if (previewEl) previewEl.href = state.checkin_url;
+    if (previewEl) previewEl.href = `/checkin/${encodeURIComponent(state.qr_token)}/`;
 
     const clearFlagsBtn = document.getElementById("clearFlagsBtn");
     if (clearFlagsBtn) clearFlagsBtn.style.display = state.flagged_count > 0 ? "inline-flex" : "none";
