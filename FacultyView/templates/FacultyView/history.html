@@ -48,11 +48,21 @@
 
   <section class="panel" style="margin-bottom:20px;">
     <div class="panel-header">
-      <h2 class="panel-title">Recent Session Attendance Trend</h2>
-      <span class="student-meta">Gold bars indicate sessions below {{ attendance_min_threshold }}%</span>
+      <div>
+        <h2 class="panel-title">Recent Session Attendance Trend</h2>
+        <div class="student-meta">Dashed gold line marks the {{ attendance_min_threshold }}% university compliance threshold</div>
+      </div>
+      <div class="filter-pills" role="tablist" aria-label="Chart type">
+        <button type="button" class="filter-pill active" id="modeAreaBtn">Trend</button>
+        <button type="button" class="filter-pill" id="modeBarBtn">Bars</button>
+      </div>
     </div>
     <div class="panel-body">
-      <div class="chart-wrap">
+      <div class="svg-chart-wrap" id="svgTrendWrap">
+        <div class="svg-trend-tooltip" id="trendTooltip"></div>
+        <svg id="svgTrendChart" viewBox="0 0 880 250" style="width:100%; height:auto; display:block;" role="img" aria-label="Attendance trend chart"></svg>
+      </div>
+      <div class="chart-wrap" id="barTrendWrap" style="display:none;">
         <div class="bar-chart" id="trendChart"></div>
       </div>
     </div>
@@ -137,7 +147,7 @@
   const chart = document.getElementById("trendChart");
   if (chart) {
     if (!TREND.length) {
-      chart.innerHTML = `<div style="margin:auto; color:#5B6B7F;">No session data yet.</div>`;
+      chart.innerHTML = `<div style="margin:auto; color:var(--su-muted);">No session data yet.</div>`;
     } else {
       chart.innerHTML = TREND.map((pt) => `
         <div class="bar-col" title="${escapeHtml(pt.label)} on ${escapeHtml(pt.date)}: ${pt.present}/${pt.eligible} (${pt.percentage}%)">
@@ -151,6 +161,91 @@
       `).join("");
     }
   }
+
+  // Smooth Interactive SVG Area/Line Trend Chart
+  const svg = document.getElementById("svgTrendChart");
+  const tip = document.getElementById("trendTooltip");
+  if (svg) {
+    if (!TREND.length) {
+      svg.innerHTML = `<text x="440" y="130" text-anchor="middle" fill="#94A3B8" font-size="14">No session data yet.</text>`;
+    } else {
+      const W = 880, H = 250, PL = 46, PR = 28, PT = 26, PB = 42;
+      const plotW = W - PL - PR, plotH = H - PT - PB;
+      const xOf = (i) => TREND.length === 1 ? PL + plotW / 2 : PL + (i * plotW) / (TREND.length - 1);
+      const yOf = (v) => PT + plotH - (Math.max(0, Math.min(100, v)) / 100) * plotH;
+      const pts = TREND.map((d, i) => ({ x: xOf(i), y: yOf(d.percentage), d }));
+
+      // Smooth cubic path
+      let lineD = `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
+      for (let i = 1; i < pts.length; i++) {
+        const prev = pts[i - 1], cur = pts[i];
+        const cx = ((prev.x + cur.x) / 2).toFixed(1);
+        lineD += ` C ${cx} ${prev.y.toFixed(1)}, ${cx} ${cur.y.toFixed(1)}, ${cur.x.toFixed(1)} ${cur.y.toFixed(1)}`;
+      }
+      const areaD = `${lineD} L ${pts[pts.length - 1].x.toFixed(1)} ${PT + plotH} L ${pts[0].x.toFixed(1)} ${PT + plotH} Z`;
+      const threshY = yOf(THRESHOLD).toFixed(1);
+
+      const gridLines = [0, 25, 50, 75, 100].map((v) => {
+        const y = yOf(v).toFixed(1);
+        return `<line x1="${PL}" y1="${y}" x2="${W - PR}" y2="${y}" stroke="currentColor" stroke-opacity="0.09" />
+                <text x="${PL - 10}" y="${Number(y) + 4}" text-anchor="end" fill="#94A3B8" font-size="11" font-family="JetBrains Mono, monospace">${v}%</text>`;
+      }).join("");
+
+      const nodes = pts.map((p, i) => {
+        const color = p.d.percentage >= THRESHOLD ? "#34D399" : "#DFA839";
+        return `
+          <g class="trend-pt" data-idx="${i}" style="cursor:pointer;">
+            <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="16" fill="transparent" />
+            <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="6" fill="${color}" stroke="#081224" stroke-width="2.5" />
+            <text x="${p.x.toFixed(1)}" y="${(p.y - 12).toFixed(1)}" text-anchor="middle" fill="currentColor" font-size="11" font-weight="700" font-family="JetBrains Mono, monospace">${p.d.percentage}%</text>
+            <text x="${p.x.toFixed(1)}" y="${H - 18}" text-anchor="middle" fill="#94A3B8" font-size="11" font-weight="600">${escapeHtml(p.d.label)}</text>
+            <text x="${p.x.toFixed(1)}" y="${H - 4}" text-anchor="middle" fill="#64748B" font-size="10">${escapeHtml(p.d.date)}</text>
+          </g>`;
+      }).join("");
+
+      svg.innerHTML = `
+        <defs>
+          <linearGradient id="suAreaGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#DFA839" stop-opacity="0.32" />
+            <stop offset="100%" stop-color="#134074" stop-opacity="0.02" />
+          </linearGradient>
+        </defs>
+        ${gridLines}
+        <line x1="${PL}" y1="${threshY}" x2="${W - PR}" y2="${threshY}" stroke="#DFA839" stroke-width="1.5" stroke-dasharray="5 5" stroke-opacity="0.75" />
+        <rect x="${PL + 4}" y="${Number(threshY) - 18}" width="72" height="16" rx="4" fill="#0B1930" fill-opacity="0.88" stroke="#DFA839" stroke-opacity="0.45" />
+        <text x="${PL + 40}" y="${Number(threshY) - 6.5}" text-anchor="middle" fill="#DFA839" font-size="10" font-weight="700">${THRESHOLD}% Target</text>
+        <path d="${areaD}" fill="url(#suAreaGrad)" />
+        <path d="${lineD}" fill="none" stroke="#DFA839" stroke-width="3" stroke-linecap="round" />
+        ${nodes}
+      `;
+
+      const wrap = document.getElementById("svgTrendWrap");
+      svg.querySelectorAll(".trend-pt").forEach((g) => {
+        g.addEventListener("mouseenter", () => {
+          const p = pts[Number(g.dataset.idx)];
+          tip.innerHTML = `<strong>${escapeHtml(p.d.label)}</strong> &bull; ${escapeHtml(p.d.date)}<br/>${p.d.present}/${p.d.eligible} students (<strong>${p.d.percentage}%</strong>)`;
+          tip.style.left = `${(p.x / W) * 100}%`;
+          tip.style.top = `${(p.y / H) * 100}%`;
+          tip.classList.add("show");
+        });
+        g.addEventListener("mouseleave", () => tip.classList.remove("show"));
+      });
+    }
+  }
+
+  // Chart mode toggle
+  const areaBtn = document.getElementById("modeAreaBtn");
+  const barBtn = document.getElementById("modeBarBtn");
+  const areaWrap = document.getElementById("svgTrendWrap");
+  const barWrap = document.getElementById("barTrendWrap");
+  areaBtn?.addEventListener("click", () => {
+    areaBtn.classList.add("active"); barBtn.classList.remove("active");
+    areaWrap.style.display = "block"; barWrap.style.display = "none";
+  });
+  barBtn?.addEventListener("click", () => {
+    barBtn.classList.add("active"); areaBtn.classList.remove("active");
+    barWrap.style.display = "block"; areaWrap.style.display = "none";
+  });
 
   document.querySelectorAll("[data-delete-session]").forEach((btn) => {
     btn.addEventListener("click", async () => {

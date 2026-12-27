@@ -91,20 +91,30 @@
         <tbody>
           {% for row in student_rows %}
             <tr data-search="{{ row.student.s_roll|lower }} {{ row.student.full_name|lower }}">
-              <td class="mono" style="font-weight:600; color:#0B2545;">{{ row.student.s_roll }}</td>
-              <td class="student-name-cell">{{ row.student.full_name }}</td>
-              <td>{{ row.student.s_branch.code }} &bull; Year {{ row.student.s_year.year }}{{ row.student.s_section.section }}</td>
+              <td class="mono" style="font-weight:700; color:var(--su-ink);">{{ row.student.s_roll }}</td>
+              <td>
+                <div style="display:flex; align-items:center; gap:10px;">
+                  <span class="avatar-chip av-{% if forloop.counter0|divisibleby:5 %}0{% elif forloop.counter0|divisibleby:4 %}4{% elif forloop.counter0|divisibleby:3 %}1{% elif forloop.counter0|divisibleby:2 %}2{% else %}3{% endif %}" aria-hidden="true">{{ row.student.s_fname|slice:":1" }}{{ row.student.s_lname|slice:":1" }}</span>
+                  <span class="student-name-cell">{{ row.student.full_name }}</span>
+                </div>
+              </td>
+              <td style="white-space:nowrap;">{{ row.student.s_branch.code }} &bull; Year {{ row.student.s_year.year }}{{ row.student.s_section.section }}</td>
               <td class="student-meta">{{ row.student.email|default:"—" }}</td>
               <td>
                 {% if row.total_classes > 0 %}
-                  <div style="display:flex; align-items:center; gap:8px;">
-                    <span class="tabular" style="font-weight:700;">{{ row.percentage }}%</span>
-                    <span class="student-meta">({{ row.attended }}/{{ row.total_classes }})</span>
-                    {% if row.is_shortage %}
-                      <span class="badge badge-flagged">Shortage</span>
-                    {% else %}
-                      <span class="badge badge-present">Good</span>
-                    {% endif %}
+                  <div style="min-width:160px;">
+                    <div style="display:flex; align-items:center; gap:8px;">
+                      <span class="tabular" style="font-weight:700; color:var(--su-ink);">{{ row.percentage }}%</span>
+                      <span class="student-meta">({{ row.attended }}/{{ row.total_classes }})</span>
+                      {% if row.is_shortage %}
+                        <span class="badge badge-flagged">Shortage</span>
+                      {% else %}
+                        <span class="badge badge-present">Good</span>
+                      {% endif %}
+                    </div>
+                    <div class="progress-track" style="height:5px; margin-top:5px;">
+                      <div class="progress-fill {% if row.percentage < 60 %}danger{% elif row.percentage < 75 %}warning{% endif %}" style="width:{{ row.percentage }}%;"></div>
+                    </div>
                   </div>
                 {% else %}
                   <span class="student-meta">No sessions yet</span>

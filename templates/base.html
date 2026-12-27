@@ -5,7 +5,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cpath d='M24 3L6 10.5V22.5C6 33.4 13.7 42.9 24 45.5C34.3 42.9 42 33.4 42 22.5V10.5L24 3Z' fill='%230B2545' stroke='%23DFA839' stroke-width='3'/%3E%3Crect x='17' y='17' width='6' height='6' rx='1' fill='%23DFA839'/%3E%3Crect x='25' y='17' width='6' height='6' rx='1' fill='%23FFF'/%3E%3Crect x='17' y='25' width='6' height='6' rx='1' fill='%23FFF'/%3E%3Crect x='25' y='25' width='6' height='6' rx='1' fill='%23DFA839'/%3E%3C/svg%3E" />
-    <meta name="theme-color" content="#0B2545" />
+    <meta name="theme-color" content="#060D1A" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <title>{% block title %}{{ institution_portal_title }} — {{ institution_name }}{% endblock %}</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -26,71 +26,143 @@
     </script>
     {% block extra_head %}{% endblock %}
   </head>
-  <body>
+  <body class="app-shell-body">
     <a href="#mainContent" class="skip-link">Skip to main content</a>
-    <header class="topbar">
-      <div class="topbar-inner">
-        <a href="{% url 'faculty_view' %}" class="brand">
-          <svg class="brand-crest" viewBox="0 0 48 48" fill="none" aria-hidden="true">
-            <path d="M24 3L6 10.5V22.5C6 33.4 13.7 42.9 24 45.5C34.3 42.9 42 33.4 42 22.5V10.5L24 3Z" fill="#134074" stroke="#DFA839" stroke-width="2.2"/>
-            <path d="M24 9L11 14.4V22.4C11 30.2 16.5 37 24 39.2C31.5 37 37 30.2 37 22.4V14.4L24 9Z" stroke="rgba(223,168,57,0.45)" stroke-width="1"/>
-            <rect x="17" y="17" width="6" height="6" rx="1" fill="#DFA839"/>
-            <rect x="25" y="17" width="6" height="6" rx="1" fill="#FFFFFF" opacity="0.92"/>
-            <rect x="17" y="25" width="6" height="6" rx="1" fill="#FFFFFF" opacity="0.92"/>
-            <rect x="25" y="25" width="2.6" height="2.6" fill="#DFA839"/>
-            <rect x="28.4" y="28.4" width="2.6" height="2.6" fill="#DFA839"/>
-          </svg>
-          <div class="brand-copy">
-            <span class="brand-title">{{ institution_name }}</span>
-            <span class="brand-subtitle">{{ institution_portal_title }}</span>
-          </div>
-        </a>
 
-        <nav class="nav-links" aria-label="Primary navigation">
-          <a href="{% url 'faculty_view' %}" class="nav-link {% if active_nav == 'dashboard' %}active{% endif %}">Live Console</a>
-          <a href="{% url 'history_view' %}" class="nav-link {% if active_nav == 'history' %}active{% endif %}">History</a>
-          <a href="{% url 'analytics_view' %}" class="nav-link {% if active_nav == 'analytics' %}active{% endif %}">Analytics</a>
-          <a href="{% url 'alerts_view' %}" class="nav-link {% if active_nav == 'alerts' %}active{% endif %}">Alerts</a>
-          <a href="{% url 'roster_view' %}" class="nav-link {% if active_nav == 'roster' %}active{% endif %}">Roster</a>
-          <a href="{% url 'leaves_view' %}" class="nav-link {% if active_nav == 'leaves' %}active{% endif %}">Leave / OD</a>
-          <a href="{% url 'audit_log_view' %}" class="nav-link {% if active_nav == 'audit' %}active{% endif %}">Audit</a>
-          <button type="button" class="nav-link" id="openCmdPaletteBtn" style="background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.18); cursor:pointer; font-size:12px;">
-            Search &#8984;K
-          </button>
-        </nav>
+    <!-- Mobile Sidebar Backdrop -->
+    <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
 
-        <div class="topbar-meta">
-          {% block topbar_status %}{% endblock %}
-          <button type="button" class="theme-toggle" id="themeToggleBtn" aria-label="Toggle dark mode" title="Toggle light/dark theme">
-            <span id="themeIcon" aria-hidden="true">&#9790;</span>
-          </button>
-          {% if request.user.is_authenticated %}
-            <form method="POST" action="{% url 'logout' %}" style="margin:0;">
-              {% csrf_token %}
-              <button type="submit" class="nav-link" style="background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.2); cursor:pointer;">
-                Sign Out
-              </button>
-            </form>
-          {% endif %}
+    <!-- Fixed Left Sidebar Rail -->
+    <aside class="app-sidebar" id="appSidebar" aria-label="Workspace navigation">
+      <a href="{% url 'faculty_view' %}" class="sb-brand">
+        <svg class="brand-crest" viewBox="0 0 48 48" fill="none" aria-hidden="true">
+          <path d="M24 3L6 10.5V22.5C6 33.4 13.7 42.9 24 45.5C34.3 42.9 42 33.4 42 22.5V10.5L24 3Z" fill="#134074" stroke="#DFA839" stroke-width="2.2"/>
+          <path d="M24 9L11 14.4V22.4C11 30.2 16.5 37 24 39.2C31.5 37 37 30.2 37 22.4V14.4L24 9Z" stroke="rgba(223,168,57,0.45)" stroke-width="1"/>
+          <rect x="17" y="17" width="6" height="6" rx="1" fill="#DFA839"/>
+          <rect x="25" y="17" width="6" height="6" rx="1" fill="#FFFFFF" opacity="0.92"/>
+          <rect x="17" y="25" width="6" height="6" rx="1" fill="#FFFFFF" opacity="0.92"/>
+          <rect x="25" y="25" width="2.6" height="2.6" fill="#DFA839"/>
+          <rect x="28.4" y="28.4" width="2.6" height="2.6" fill="#DFA839"/>
+        </svg>
+        <div class="sb-brand-copy">
+          <span class="sb-brand-title">Real-Attend</span>
+          <span class="sb-brand-sub">{{ institution_name }}</span>
         </div>
-      </div>
-    </header>
+      </a>
 
-    <main class="page-container" id="mainContent">
-      {% block content %}{% endblock %}
-    </main>
+      <nav class="sb-nav" aria-label="Primary navigation">
+        <div class="sb-group">
+          <div class="sb-group-label">Classroom</div>
+          <a href="{% url 'faculty_view' %}" class="sb-link {% if active_nav == 'dashboard' %}active{% endif %}">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 14h3v3h-3zM20 14v3M14 20h6"/></svg>
+            <span>Live Console</span>
+          </a>
+          <a href="{% url 'history_view' %}" class="sb-link {% if active_nav == 'history' %}active{% endif %}">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 3v18h18"/><path d="M7 14l4-4 4 3 5-6"/></svg>
+            <span>History &amp; Trends</span>
+          </a>
+        </div>
 
-    <footer class="site-footer">
-      <div class="site-footer-inner">
-        <span>&copy; 2026 {{ institution_name }}, {{ institution_location }} &mdash; Smart QR Attendance Platform</span>
-        <span>
-          Dynamic anti-proxy verification enabled
-          {% if request.user.is_authenticated and request.user.is_staff %}
-            &bull; <a href="{% url 'system_status' %}" style="color:var(--su-gold); font-weight:600;">System Diagnostics</a>
-          {% endif %}
-        </span>
+        <div class="sb-group">
+          <div class="sb-group-label">Intelligence</div>
+          <a href="{% url 'analytics_view' %}" class="sb-link {% if active_nav == 'analytics' %}active{% endif %}">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 17v-5M12 17V8M16 17v-3"/></svg>
+            <span>Analytics</span>
+          </a>
+          <a href="{% url 'alerts_view' %}" class="sb-link {% if active_nav == 'alerts' %}active{% endif %}">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M18 8a6 6 0 00-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 01-3.46 0"/></svg>
+            <span>Alerts Queue</span>
+          </a>
+        </div>
+
+        <div class="sb-group">
+          <div class="sb-group-label">Directory</div>
+          <a href="{% url 'roster_view' %}" class="sb-link {% if active_nav == 'roster' %}active{% endif %}">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/></svg>
+            <span>Roster &amp; Courses</span>
+          </a>
+          <a href="{% url 'leaves_view' %}" class="sb-link {% if active_nav == 'leaves' %}active{% endif %}">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M9 16l2 2 4-4"/></svg>
+            <span>Leave / OD</span>
+          </a>
+        </div>
+
+        <div class="sb-group">
+          <div class="sb-group-label">Governance</div>
+          <a href="{% url 'audit_log_view' %}" class="sb-link {% if active_nav == 'audit' %}active{% endif %}">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>
+            <span>Audit Log</span>
+          </a>
+          <a href="{% url 'system_status' %}" class="sb-link {% if active_nav == 'system' %}active{% endif %}">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>
+            <span>System Health</span>
+          </a>
+        </div>
+      </nav>
+
+      <div class="sb-footer">
+        {% if request.user.is_authenticated %}
+          <div class="sb-user">
+            <span class="sb-avatar" aria-hidden="true">{{ request.user.username|slice:":2"|upper }}</span>
+            <div class="sb-user-meta">
+              <strong>{{ request.user.username }}</strong>
+              <span>{% if request.user.is_superuser %}Administrator{% else %}Faculty{% endif %}</span>
+            </div>
+            <button type="button" class="sb-icon-btn" id="themeToggleBtn" aria-label="Toggle dark mode" title="Toggle theme">
+              <span id="themeIcon" aria-hidden="true">&#9790;</span>
+            </button>
+          </div>
+          <form method="POST" action="{% url 'logout' %}" style="margin:8px 0 0;">
+            {% csrf_token %}
+            <button type="submit" class="sb-signout">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+              Sign out
+            </button>
+          </form>
+        {% endif %}
       </div>
-    </footer>
+    </aside>
+
+    <!-- Main Content Shell -->
+    <div class="app-main-wrap">
+      <header class="topbar-slim" id="appTopbar">
+        <div class="topbar-left">
+          <button type="button" class="mobile-menu-btn" id="mobileMenuBtn" aria-label="Open navigation">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+          </button>
+          <span class="crumb-org">{{ institution_name }}</span>
+          <span class="crumb-sep">/</span>
+          <span class="crumb-page">
+            {% if active_nav == 'dashboard' %}Live Console{% elif active_nav == 'history' %}History &amp; Trends{% elif active_nav == 'analytics' %}Analytics{% elif active_nav == 'alerts' %}Alerts Queue{% elif active_nav == 'roster' %}Roster &amp; Courses{% elif active_nav == 'leaves' %}Leave / OD{% elif active_nav == 'audit' %}Audit Log{% elif active_nav == 'system' %}System Health{% else %}Portal{% endif %}
+          </span>
+        </div>
+
+        <div class="topbar-right">
+          {% block topbar_status %}{% endblock %}
+          <button type="button" class="cmd-trigger" id="openCmdPaletteBtn" aria-label="Quick search">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+            <span>Quick jump…</span>
+            <kbd class="mono">⌘K</kbd>
+          </button>
+        </div>
+      </header>
+
+      <main class="page-container" id="mainContent">
+        {% block content %}{% endblock %}
+      </main>
+
+      <footer class="site-footer">
+        <div class="site-footer-inner">
+          <span>&copy; 2026 {{ institution_name }}, {{ institution_location }} &mdash; Real-Attend</span>
+          <span>
+            HMAC-SHA256 anti-proxy verified
+            {% if request.user.is_authenticated and request.user.is_staff %}
+              &bull; <a href="{% url 'system_status' %}" style="color:var(--su-gold-bright); font-weight:600;">System Diagnostics</a>
+            {% endif %}
+          </span>
+        </div>
+      </footer>
+    </div>
 
     <div class="toast-container" id="toastContainer" aria-live="polite"></div>
 
@@ -136,9 +208,22 @@
         }
       };
 
+      // Mobile sidebar drawer
+      (function () {
+        const sb = document.getElementById("appSidebar");
+        const bd = document.getElementById("sidebarBackdrop");
+        const btn = document.getElementById("mobileMenuBtn");
+        function toggle(open) {
+          sb?.classList.toggle("open", open);
+          bd?.classList.toggle("open", open);
+        }
+        btn?.addEventListener("click", () => toggle(!sb.classList.contains("open")));
+        bd?.addEventListener("click", () => toggle(false));
+      })();
+
       // Subtle topbar elevation on scroll
       (function () {
-        const bar = document.querySelector(".topbar");
+        const bar = document.getElementById("appTopbar");
         if (!bar) return;
         const syncScroll = () => bar.classList.toggle("scrolled", window.scrollY > 8);
         window.addEventListener("scroll", syncScroll, { passive: true });
@@ -162,7 +247,7 @@
         });
       })();
 
-      // Global Ctrl+K / Cmd+K Command Palette with Up/Down/Enter keyboard nav
+      // Global Ctrl+K / Cmd+K Command Palette (instant)
       (function () {
         const modal = document.getElementById("cmdPaletteModal");
         const input = document.getElementById("cmdSearchInput");
@@ -201,7 +286,7 @@
           modal.classList.add("open");
           input.value = "";
           query("");
-          setTimeout(() => input.focus(), 20);
+          input.focus();
         }
         function close() { modal.classList.remove("open"); }
         document.getElementById("openCmdPaletteBtn")?.addEventListener("click", open);
@@ -209,7 +294,7 @@
         let timer;
         input.addEventListener("input", () => {
           clearTimeout(timer);
-          timer = setTimeout(() => query(input.value.trim()), 100);
+          timer = setTimeout(() => query(input.value.trim()), 90);
         });
         input.addEventListener("keydown", (e) => {
           const items = list.querySelectorAll(".cmd-item");
