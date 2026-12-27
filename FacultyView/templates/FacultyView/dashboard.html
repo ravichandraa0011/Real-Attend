@@ -53,8 +53,14 @@
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
             Projector Mode
           </a>
-          <a href="{% url 'api_export_csv' session.id %}" class="btn btn-outline">Export CSV</a>
-          <a href="{% url 'session_report' session.id %}" class="btn btn-outline" target="_blank" rel="noopener">Print Report</a>
+        <a href="{% url 'api_export_csv' session.id %}" class="btn btn-quiet">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
+          Export CSV
+        </a>
+        <a href="{% url 'session_report' session.id %}" class="btn btn-quiet" target="_blank" rel="noopener">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true"><path d="M6 9V2h12v7M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+          Print Report
+        </a>
         </div>
       </div>
     </div>
@@ -136,8 +142,8 @@
               id="qrImage"
               src="{% url 'api_session_qr' session.id %}?t={{ state.qr_token }}"
               alt="Dynamic attendance QR code for {{ state.course_code }}"
-              width="224"
-              height="224"
+              width="172"
+              height="172"
             />
           </div>
 
@@ -451,22 +457,22 @@
     }
 
     tbody.innerHTML = filtered.map((row) => {
-      let statusBadge = `<span class="badge badge-absent">Absent</span>`;
+      let statusBadge = `<span class="badge-quiet badge-q-absent">Absent</span>`;
       if (row.status === "pending") {
-        statusBadge = `<span class="badge badge-late">Pending</span>`;
+        statusBadge = `<span class="badge-quiet badge-q-late"><span class="b-dot"></span>Pending</span>`;
       } else if (row.present) {
         statusBadge = row.status === "late"
-          ? `<span class="badge badge-late">Late</span>`
+          ? `<span class="badge-quiet badge-q-late"><span class="b-dot"></span>Late</span>`
           : row.status === "excused"
-            ? `<span class="badge badge-method">OD/Leave</span>`
-            : `<span class="badge badge-present">Present</span>`;
+            ? `<span class="badge-quiet badge-q-method"><span class="b-dot"></span>OD/Leave</span>`
+            : `<span class="badge-quiet badge-q-present"><span class="b-dot"></span>Present</span>`;
       }
       if (row.is_flagged) {
         statusBadge += ` <span class="badge badge-flagged" title="${escapeHtml(row.flag_reason)}">Proxy Alert</span>`;
       }
 
       const methodBadge = row.method
-        ? `<span class="badge badge-method">${row.method === "qr" ? "QR" : "Manual"}</span>`
+        ? `<span class="tag-subtle">${row.method === "qr" ? "QR" : "Manual"}</span>`
         : `<span class="student-meta">—</span>`;
 
       const confirmBtn = row.status === "pending"
