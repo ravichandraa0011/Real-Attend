@@ -3,7 +3,8 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#0B2545" />
     <title>Mark Attendance — {{ session.course.code }} | {{ institution_name }}</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -17,105 +18,190 @@
         --su-royal: #134074;
         --su-gold: #C8962E;
         --su-canvas: #F3F6FA;
+        --su-surface: #FFFFFF;
+        --su-surface-alt: #F8FAFC;
         --su-border: #DCE3EC;
+        --su-ink: #0F172A;
+        --su-muted: #5B6B7F;
         --su-success: #0D7A5F;
+        --su-success-bg: #ECFDF5;
         --su-danger: #B42318;
+        --su-danger-bg: #FEF3F2;
+        --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --su-canvas: #071222;
+          --su-surface: #0D1E36;
+          --su-surface-alt: #112744;
+          --su-border: #1E3656;
+          --su-ink: #F1F5F9;
+          --su-muted: #94A3B8;
+          --su-success: #34D399;
+          --su-success-bg: rgba(13, 122, 95, 0.22);
+          --su-danger: #FCA5A5;
+          --su-danger-bg: rgba(180, 35, 24, 0.22);
+        }
       }
       * { box-sizing: border-box; }
       body {
         margin: 0;
-        font-family: "Plus Jakarta Sans", sans-serif;
+        font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
         background: var(--su-canvas);
-        color: #0F172A;
+        color: var(--su-ink);
         min-height: 100vh;
         display: flex;
         flex-direction: column;
+        padding-bottom: 104px;
+        -webkit-font-smoothing: antialiased;
       }
       .m-header {
-        background: var(--su-navy);
+        background: rgba(11, 37, 69, 0.96);
+        backdrop-filter: blur(12px);
         color: #FFFFFF;
-        padding: 18px 20px;
-        border-bottom: 3px solid var(--su-gold);
+        padding: 15px 18px;
+        border-bottom: 2px solid var(--su-gold);
+        position: sticky;
+        top: 0;
+        z-index: 20;
       }
       .m-header-inner {
         max-width: 520px;
         margin: 0 auto;
         display: flex;
         align-items: center;
+        justify-content: space-between;
         gap: 12px;
       }
-      .m-header strong { display: block; font-size: 16px; }
-      .m-header span { font-size: 12px; color: rgba(255,255,255,0.75); }
+      .m-brand { display: flex; align-items: center; gap: 11px; }
+      .m-header strong { display: block; font-size: 15.5px; letter-spacing: -0.015em; }
+      .m-header span { font-size: 11.5px; color: rgba(255, 255, 255, 0.74); }
+      .secure-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 4px 9px;
+        border-radius: 999px;
+        background: rgba(52, 211, 153, 0.16);
+        border: 1px solid rgba(52, 211, 153, 0.35);
+        color: #A7F3D0;
+        font-size: 11px;
+        font-weight: 700;
+        white-space: nowrap;
+      }
       .m-wrap {
         width: 100%;
         max-width: 520px;
         margin: 0 auto;
-        padding: 20px 16px 36px;
+        padding: 18px 16px 24px;
         flex: 1;
       }
       .course-card {
-        background: #FFFFFF;
+        background: var(--su-surface);
         border: 1px solid var(--su-border);
-        border-radius: 16px;
+        border-radius: 18px;
         padding: 16px 18px;
-        margin-bottom: 16px;
-        box-shadow: 0 2px 10px -4px rgba(11, 37, 69, 0.08);
-        animation: suRise 300ms cubic-bezier(0.23, 1, 0.32, 1) both;
+        margin-bottom: 14px;
+        box-shadow: 0 4px 16px -8px rgba(11, 37, 69, 0.18);
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 12px;
+        animation: suRise 280ms var(--ease-out) both;
       }
       @keyframes suRise {
-        from { opacity: 0; transform: translateY(10px); }
+        from { opacity: 0; transform: translateY(8px); }
         to { opacity: 1; transform: translateY(0); }
-      }
-      @media (prefers-reduced-motion: reduce) {
-        .course-card, .card { animation: none !important; }
       }
       .course-card h1 {
         margin: 0;
-        font-size: 18px;
-        color: var(--su-navy);
+        font-size: 17.5px;
+        color: var(--su-ink);
         letter-spacing: -0.02em;
       }
       .course-card p {
         margin: 4px 0 0;
-        font-size: 13px;
-        color: #5B6B7F;
+        font-size: 12.5px;
+        color: var(--su-muted);
+      }
+      .room-pill {
+        flex-shrink: 0;
+        font-family: "JetBrains Mono", monospace;
+        font-size: 11px;
+        font-weight: 700;
+        padding: 5px 9px;
+        border-radius: 8px;
+        background: var(--su-surface-alt);
+        border: 1px solid var(--su-border);
+        color: var(--su-ink);
       }
       .alert-err {
-        background: #FEF3F2;
+        display: flex;
+        gap: 8px;
+        align-items: flex-start;
+        background: var(--su-danger-bg);
         color: var(--su-danger);
-        border: 1px solid #FECACA;
+        border: 1px solid rgba(248, 113, 113, 0.35);
         padding: 12px 14px;
-        border-radius: 10px;
+        border-radius: 12px;
         font-size: 13.5px;
         font-weight: 500;
         margin-bottom: 14px;
       }
       .card {
-        background: #FFFFFF;
+        background: var(--su-surface);
         border: 1px solid var(--su-border);
-        border-radius: 16px;
+        border-radius: 18px;
         padding: 18px;
-        box-shadow: 0 6px 20px -6px rgba(11, 37, 69, 0.08);
+        box-shadow: 0 8px 24px -10px rgba(11, 37, 69, 0.16);
+      }
+      html, body {
+        max-width: 100%;
+        overflow-x: hidden;
+      }
+      .step-row {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 10px;
+        gap: 4px 8px;
       }
       .step-label {
         font-size: 13px;
         font-weight: 700;
-        color: var(--su-navy);
-        margin-bottom: 8px;
-        display: block;
+        color: var(--su-ink);
+      }
+      .step-count {
+        font-family: "JetBrains Mono", monospace;
+        font-size: 11.5px;
+        color: var(--su-muted);
+      }
+      .search-wrap {
+        position: relative;
+        margin-bottom: 10px;
+      }
+      .search-wrap svg {
+        position: absolute;
+        left: 12px;
+        top: 50%;
+        transform: translateY(-50%);
+        color: var(--su-muted);
+        pointer-events: none;
       }
       .search-box {
         width: 100%;
-        padding: 11px 14px;
-        border-radius: 10px;
-        border: 1.5px solid #CBD5E1;
+        padding: 11px 14px 11px 38px;
+        border-radius: 11px;
+        border: 1.5px solid var(--su-border);
+        background: var(--su-surface-alt);
+        color: var(--su-ink);
         font-size: 14.5px;
         font-family: inherit;
-        margin-bottom: 10px;
       }
-      .search-box:focus-visible { outline: none; border-color: var(--su-royal); box-shadow: 0 0 0 3px rgba(19, 64, 116, 0.16); }
+      .search-box:focus-visible { outline: none; border-color: var(--su-royal); box-shadow: 0 0 0 3px rgba(200, 150, 46, 0.25); }
       .student-scroll {
-        max-height: 290px;
+        max-height: 300px;
         overflow-y: auto;
         display: flex;
         flex-direction: column;
@@ -128,104 +214,167 @@
         align-items: center;
         justify-content: space-between;
         gap: 10px;
-        padding: 12px 14px;
-        border-radius: 11px;
+        padding: 11px 13px;
+        border-radius: 12px;
         border: 1.5px solid var(--su-border);
-        background: #FAFBFD;
+        background: var(--su-surface-alt);
         cursor: pointer;
-        transition: border-color 140ms cubic-bezier(0.23, 1, 0.32, 1), background 140ms cubic-bezier(0.23, 1, 0.32, 1), transform 110ms cubic-bezier(0.23, 1, 0.32, 1);
+        transition: border-color 140ms var(--ease-out), background 140ms var(--ease-out), transform 110ms var(--ease-out);
       }
-      .st-option:active {
-        transform: scale(0.99);
-      }
+      .st-option:active { transform: scale(0.985); }
       .st-option.selected {
-        border-color: var(--su-royal);
-        background: #EFF6FF;
+        border-color: var(--su-gold);
+        background: rgba(200, 150, 46, 0.12);
       }
-      .st-option.already {
-        opacity: 0.7;
-      }
+      .st-option.already { opacity: 0.65; }
       .st-option input {
-        width: 18px;
-        height: 18px;
-        accent-color: var(--su-royal);
+        appearance: none;
+        -webkit-appearance: none;
+        width: 20px;
+        height: 20px;
+        border-radius: 999px;
+        border: 2px solid var(--su-muted);
+        background: transparent;
+        flex-shrink: 0;
+        position: relative;
+        transition: border-color 140ms var(--ease-out), background 140ms var(--ease-out);
+      }
+      .st-option input:checked {
+        border-color: var(--su-gold);
+        background: var(--su-gold);
+        box-shadow: inset 0 0 0 4px var(--su-surface);
+      }
+      .st-avatar {
+        width: 34px;
+        height: 34px;
+        border-radius: 10px;
+        background: rgba(19, 64, 116, 0.14);
+        color: var(--su-ink);
+        font-size: 12px;
+        font-weight: 800;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
         flex-shrink: 0;
       }
-      .st-name { font-size: 14px; font-weight: 600; color: #0F172A; }
+      .st-name { font-size: 14px; font-weight: 700; color: var(--su-ink); }
       .st-roll {
         font-family: "JetBrains Mono", monospace;
         font-size: 12px;
-        color: #5B6B7F;
+        color: var(--su-muted);
       }
       .done-tag {
         font-size: 11px;
         font-weight: 700;
         color: var(--su-success);
-        background: #ECFDF5;
-        padding: 3px 8px;
+        background: var(--su-success-bg);
+        padding: 4px 9px;
         border-radius: 999px;
+        flex-shrink: 0;
       }
       .pin-input {
         width: 100%;
-        padding: 12px 14px;
-        border-radius: 11px;
-        border: 1.5px solid #CBD5E1;
+        padding: 13px 14px;
+        border-radius: 12px;
+        border: 1.5px solid var(--su-border);
+        background: var(--su-surface-alt);
+        color: var(--su-ink);
         font-family: "JetBrains Mono", monospace;
-        font-size: 24px;
+        font-size: 26px;
         font-weight: 800;
         letter-spacing: 0.45em;
         text-align: center;
-        margin-bottom: 18px;
       }
-      .pin-input:focus-visible { outline: none; border-color: var(--su-gold); box-shadow: 0 0 0 3px rgba(200, 150, 46, 0.25); }
+      .pin-input:focus-visible { outline: none; border-color: var(--su-gold); box-shadow: 0 0 0 3px rgba(200, 150, 46, 0.28); }
+      .geo-pill {
+        margin-top: 12px;
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        font-size: 12px;
+        color: var(--su-muted);
+      }
+      .geo-dot { width: 7px; height: 7px; border-radius: 999px; background: #F59E0B; }
+      .geo-dot.ready { background: #10B981; }
+
+      /* Sticky Mobile Thumb Action Bar */
+      .sticky-cta {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        z-index: 30;
+        background: var(--su-surface);
+        border-top: 1px solid var(--su-border);
+        padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+        box-shadow: 0 -10px 30px -12px rgba(7, 26, 51, 0.2);
+      }
+      .sticky-cta-inner {
+        max-width: 520px;
+        margin: 0 auto;
+        display: flex;
+        flex-direction: column;
+        gap: 7px;
+      }
+      .selected-hint {
+        font-size: 12px;
+        color: var(--su-muted);
+        text-align: center;
+        min-height: 16px;
+      }
+      .selected-hint strong { color: var(--su-ink); }
       .submit-btn {
         width: 100%;
         padding: 14px;
         border: none;
-        border-radius: 12px;
+        border-radius: 13px;
         background: var(--su-royal);
         color: #FFFFFF;
         font-size: 15.5px;
         font-weight: 700;
         cursor: pointer;
         font-family: inherit;
-        transition: transform 120ms ease, background 150ms ease;
+        box-shadow: 0 8px 20px -8px rgba(19, 64, 116, 0.6);
+        transition: transform 120ms var(--ease-out), background 150ms var(--ease-out);
       }
-      .submit-btn:active { transform: scale(0.98); }
+      .submit-btn:active { transform: scale(0.97); }
       .submit-btn:hover { background: #1B4F8F; }
-      .m-foot {
-        text-align: center;
-        padding: 14px;
-        font-size: 12px;
-        color: #64748B;
+      @media (prefers-reduced-motion: reduce) {
+        .course-card { animation: none; }
       }
     </style>
   </head>
   <body>
     <header class="m-header">
       <div class="m-header-inner">
-        <svg width="36" height="36" viewBox="0 0 48 48" fill="none" aria-hidden="true">
-          <path d="M24 3L6 10.5V22.5C6 33.4 13.7 42.9 24 45.5C34.3 42.9 42 33.4 42 22.5V10.5L24 3Z" fill="#134074" stroke="#DFA839" stroke-width="2.2"/>
-          <rect x="17" y="17" width="6" height="6" rx="1" fill="#DFA839"/>
-          <rect x="25" y="17" width="6" height="6" rx="1" fill="#FFFFFF"/>
-          <rect x="17" y="25" width="6" height="6" rx="1" fill="#FFFFFF"/>
-          <rect x="25" y="25" width="6" height="6" rx="1" fill="#DFA839"/>
-        </svg>
-        <div>
-          <strong>{{ institution_name }}</strong>
-          <span>Student Attendance Check-In</span>
+        <div class="m-brand">
+          <svg width="34" height="34" viewBox="0 0 48 48" fill="none" aria-hidden="true">
+            <path d="M24 3L6 10.5V22.5C6 33.4 13.7 42.9 24 45.5C34.3 42.9 42 33.4 42 22.5V10.5L24 3Z" fill="#134074" stroke="#DFA839" stroke-width="2.2"/>
+            <rect x="17" y="17" width="6" height="6" rx="1" fill="#DFA839"/>
+            <rect x="25" y="17" width="6" height="6" rx="1" fill="#FFFFFF"/>
+            <rect x="17" y="25" width="6" height="6" rx="1" fill="#FFFFFF"/>
+            <rect x="25" y="25" width="6" height="6" rx="1" fill="#DFA839"/>
+          </svg>
+          <div>
+            <strong>{{ institution_name }}</strong>
+            <span>Verified QR Check-In</span>
+          </div>
         </div>
+        <span class="secure-chip">Protected</span>
       </div>
     </header>
 
     <main class="m-wrap">
       <div class="course-card">
-        <h1>{{ session.course.code }} — {{ session.course.name }}</h1>
-        <p>{{ session.course.faculty_name }} &bull; Room {{ session.room }}</p>
+        <div>
+          <h1>{{ session.course.code }} — {{ session.course.name }}</h1>
+          <p>{{ session.course.faculty_name }}</p>
+        </div>
+        <span class="room-pill">{{ session.room }}</span>
       </div>
 
       {% if error %}
-        <div class="alert-err">{{ error }}</div>
+        <div class="alert-err" role="alert">{{ error }}</div>
       {% endif %}
 
       <form method="POST" class="card" id="checkinForm">
@@ -235,18 +384,23 @@
         <input type="hidden" name="longitude" id="lonField" />
         <input type="hidden" name="accuracy" id="accField" />
 
-        <label class="step-label" for="studentSearch">
-          1. Select your name and USN
-          <span style="font-weight:500; color:#5B6B7F; float:right;">{{ remaining_count }} left &bull; {{ marked_count }} in</span>
-        </label>
-        <input type="search" id="studentSearch" class="search-box" placeholder="Search USN (e.g. SG23CSE001) or name..." autocomplete="off" />
+        <div class="step-row">
+          <label class="step-label" for="studentSearch">1. Select your name &amp; USN</label>
+          <span class="step-count">{{ remaining_count }} left &bull; {{ marked_count }} in</span>
+        </div>
+
+        <div class="search-wrap">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+          <input type="search" id="studentSearch" class="search-box" placeholder="Search USN (e.g. SG23CSE001) or name..." autocomplete="off" />
+        </div>
 
         <div class="student-scroll" id="studentList">
           {% for st in students %}
-            <label class="st-option {% if st.s_roll in marked_rolls %}already{% endif %}" data-search="{{ st.s_roll|lower }} {{ st.full_name|lower }}">
-              <div style="display:flex; align-items:center; gap:12px;">
+            <label class="st-option {% if st.s_roll in marked_rolls %}already{% endif %}" data-search="{{ st.s_roll|lower }} {{ st.full_name|lower }}" data-name="{{ st.full_name }}" data-roll="{{ st.s_roll }}">
+              <div style="display:flex; align-items:center; gap:11px; min-width:0;">
                 <input type="radio" name="student_roll" value="{{ st.s_roll }}" required />
-                <div>
+                <span class="st-avatar" aria-hidden="true">{{ st.s_fname|slice:":1" }}{{ st.s_lname|slice:":1" }}</span>
+                <div style="min-width:0;">
                   <div class="st-name">{{ st.full_name }}</div>
                   <div class="st-roll">{{ st.s_roll }}</div>
                 </div>
@@ -259,7 +413,10 @@
         </div>
 
         {% if session.require_pin %}
-          <label class="step-label" for="pinField">2. Enter {{ session.pin_code|length }}-digit classroom PIN</label>
+          <div class="step-row">
+            <label class="step-label" for="pinField">2. Enter {{ session.pin_code|length }}-digit classroom PIN</label>
+            <span class="step-count">Shown on projector</span>
+          </div>
           <input
             type="text"
             id="pinField"
@@ -274,14 +431,23 @@
           />
         {% endif %}
 
-        <button type="submit" class="submit-btn">Confirm My Attendance</button>
+        {% if session.enable_geofence %}
+          <div class="geo-pill" id="geoStatus">
+            <span class="geo-dot" id="geoDot"></span>
+            <span id="geoText">Requesting classroom GPS verification...</span>
+          </div>
+        {% endif %}
+
+        <div class="sticky-cta">
+          <div class="sticky-cta-inner">
+            <div class="selected-hint" id="selectedHint">Tap your USN above to continue</div>
+            <button type="submit" class="submit-btn">Confirm My Attendance</button>
+          </div>
+        </div>
       </form>
     </main>
 
-    <footer class="m-foot">&copy; 2026 {{ institution_name }}, {{ institution_location }}</footer>
-
     <script>
-      // Persistent client device identifier for anti-proxy verification
       const KEY = "su_device_uid";
       let uid = localStorage.getItem(KEY);
       if (!uid) {
@@ -290,15 +456,22 @@
       }
       document.getElementById("deviceIdField").value = uid;
 
-      // Highlight selected row
+      const hint = document.getElementById("selectedHint");
       document.querySelectorAll(".st-option input[type='radio']").forEach((radio) => {
         radio.addEventListener("change", () => {
           document.querySelectorAll(".st-option").forEach((el) => el.classList.remove("selected"));
-          radio.closest(".st-option").classList.add("selected");
+          const label = radio.closest(".st-option");
+          label.classList.add("selected");
+          if (hint) {
+            hint.innerHTML = "";
+            const text = document.createTextNode("Checking in as ");
+            const strong = document.createElement("strong");
+            strong.textContent = `${label.dataset.name} (${label.dataset.roll})`;
+            hint.append(text, strong);
+          }
         });
       });
 
-      // Instant search
       document.getElementById("studentSearch").addEventListener("input", (e) => {
         const q = e.target.value.trim().toLowerCase();
         document.querySelectorAll(".st-option").forEach((el) => {
@@ -306,7 +479,6 @@
         });
       });
 
-      // Optional GPS geofence capture when enabled for this session
       {% if session.enable_geofence %}
       if (navigator.geolocation) {
         navigator.geolocation.getCurrentPosition(
@@ -314,8 +486,15 @@
             document.getElementById("latField").value = pos.coords.latitude;
             document.getElementById("lonField").value = pos.coords.longitude;
             document.getElementById("accField").value = pos.coords.accuracy;
+            const dot = document.getElementById("geoDot");
+            const txt = document.getElementById("geoText");
+            if (dot) dot.classList.add("ready");
+            if (txt) txt.textContent = `Location locked (±${Math.round(pos.coords.accuracy)} m accuracy)`;
           },
-          () => {},
+          () => {
+            const txt = document.getElementById("geoText");
+            if (txt) txt.textContent = "Location unavailable — enable GPS if required.";
+          },
           { enableHighAccuracy: true, timeout: 6000 }
         );
       }

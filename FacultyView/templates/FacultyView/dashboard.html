@@ -30,31 +30,32 @@
         </div>
       </div>
 
-      <div class="header-actions">
-        <select class="session-switcher" id="sessionSwitcher" aria-label="Switch session">
-          {% for s in recent_sessions %}
-            <option value="{{ s.id }}" {% if s.id == session.id %}selected{% endif %}>
-              {{ s.course.code }} · {{ s.room }} · {{ s.started_at|date:"d M H:i" }}{% if s.is_active %} ★ LIVE{% endif %}
-            </option>
-          {% endfor %}
-        </select>
-
-        <button type="button" class="btn btn-outline" id="cloneSessionBtn" title="Clone course, room & settings into a fresh live session">
-          Clone Previous
-        </button>
-
-        <button type="button" class="btn btn-gold" id="openNewSessionModal">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 5v14M5 12h14"/></svg>
-          New Session
-        </button>
-
-        <a href="{% url 'projector_view' session.id %}" class="btn btn-primary">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
-          Projector Mode
-        </a>
-
-        <a href="{% url 'api_export_csv' session.id %}" class="btn btn-outline">Export CSV</a>
-        <a href="{% url 'session_report' session.id %}" class="btn btn-outline" target="_blank" rel="noopener">Print Report</a>
+      <div class="action-bar">
+        <div class="action-group">
+          <select class="session-switcher" id="sessionSwitcher" aria-label="Switch session">
+            {% for s in recent_sessions %}
+              <option value="{{ s.id }}" {% if s.id == session.id %}selected{% endif %}>
+                {{ s.course.code }} · {{ s.room }} · {{ s.started_at|date:"d M H:i" }}{% if s.is_active %} ★ LIVE{% endif %}
+              </option>
+            {% endfor %}
+          </select>
+          <button type="button" class="btn btn-outline" id="cloneSessionBtn" title="Clone course, room & settings into a fresh live session">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
+            Clone
+          </button>
+        </div>
+        <div class="action-group">
+          <button type="button" class="btn btn-gold" id="openNewSessionModal">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 5v14M5 12h14"/></svg>
+            New Session
+          </button>
+          <a href="{% url 'projector_view' session.id %}" class="btn btn-primary">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+            Projector Mode
+          </a>
+          <a href="{% url 'api_export_csv' session.id %}" class="btn btn-outline">Export CSV</a>
+          <a href="{% url 'session_report' session.id %}" class="btn btn-outline" target="_blank" rel="noopener">Print Report</a>
+        </div>
       </div>
     </div>
 
@@ -106,7 +107,11 @@
         </div>
 
         <div class="panel-body qr-stage">
-          <div class="qr-frame">
+          <div class="qr-viewfinder">
+            <span class="qr-viewfinder-corner tl" aria-hidden="true"></span>
+            <span class="qr-viewfinder-corner tr" aria-hidden="true"></span>
+            <span class="qr-viewfinder-corner bl" aria-hidden="true"></span>
+            <span class="qr-viewfinder-corner br" aria-hidden="true"></span>
             <img
               id="qrImage"
               src="{% url 'api_session_qr' session.id %}?t={{ state.qr_token }}"
@@ -142,15 +147,15 @@
           </div>
 
           {% if state.require_pin %}
-            <div class="pin-box">
-              <div class="pin-label">
-                Classroom PIN
-                <span class="pin-sub">Students enter this code to verify presence</span>
+            <div class="pin-box" style="flex-direction:column; align-items:stretch; gap:10px; padding:12px 14px;">
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+                <div class="pin-label">
+                  Classroom PIN
+                  <span class="pin-sub">Enter on mobile check-in</span>
+                </div>
+                <button type="button" class="btn btn-outline btn-sm" id="regenPinBtn" title="Generate new PIN" {% if not state.is_active %}disabled{% endif %}>&#8635; New</button>
               </div>
-              <div style="display:flex; align-items:center; gap:10px;">
-                <div class="pin-digits" id="pinDigits">{{ state.pin_code }}</div>
-                <button type="button" class="btn btn-outline btn-sm" id="regenPinBtn" title="Generate new PIN" {% if not state.is_active %}disabled{% endif %}>&#8635;</button>
-              </div>
+              <div class="pin-keycaps" id="pinDigits" data-pin="{{ state.pin_code }}" style="justify-content:center; gap:8px;">{{ state.pin_code }}</div>
             </div>
           {% endif %}
 
@@ -196,10 +201,10 @@
           </div>
 
           <div class="filter-pills" role="tablist" aria-label="Filter roster">
-            <button type="button" class="filter-pill active" data-filter="all">All</button>
-            <button type="button" class="filter-pill" data-filter="present">Present</button>
-            <button type="button" class="filter-pill" data-filter="absent">Absent</button>
-            <button type="button" class="filter-pill" data-filter="flagged">Flagged</button>
+            <button type="button" class="filter-pill active" data-filter="all">All<span class="pill-count" id="countAll">{{ state.total_eligible }}</span></button>
+            <button type="button" class="filter-pill" data-filter="present">Present<span class="pill-count" id="countPresent">{{ state.present_count }}</span></button>
+            <button type="button" class="filter-pill" data-filter="absent">Absent<span class="pill-count" id="countAbsent">{{ state.absent_count }}</span></button>
+            <button type="button" class="filter-pill" data-filter="flagged">Flagged<span class="pill-count" id="countFlagged">{{ state.flagged_count }}</span></button>
           </div>
         </div>
 
@@ -302,12 +307,12 @@
             Block second student check-in from the same device (strict anti-proxy)
           </label>
 
-          <div style="border-top:1px solid #E2E8F0; padding-top:12px;">
+          <div style="border-top:1px solid var(--su-border); padding-top:12px;">
             <label class="checkbox-row" style="margin-bottom:8px;">
               <input type="checkbox" name="enable_geofence" id="enableGeoCheck" />
               Verify student classroom location (GPS geofence)
             </label>
-            <div id="geoFields" style="display:none; background:#F8FAFC; border:1px solid #E2E8F0; border-radius:10px; padding:12px; gap:10px; flex-direction:column;">
+            <div id="geoFields" class="geo-panel">
               <div class="form-grid">
                 <div class="field">
                   <label for="geoLat">Latitude</label>
@@ -387,9 +392,33 @@
     arc.style.strokeDashoffset = CIRCUMFERENCE * (1 - ratio);
   }
 
+  function renderPinKeycaps(code) {
+    const el = document.getElementById("pinDigits");
+    if (!el || !code) return;
+    el.setAttribute("aria-label", `Classroom PIN ${code}`);
+    el.innerHTML = String(code).split("").map((d) => `<span class="pin-key">${escapeHtml(d)}</span>`).join("");
+  }
+
+  function avatarChipHtml(name) {
+    const parts = String(name || "?").trim().split(/\s+/);
+    const initials = ((parts[0]?.[0] || "") + (parts[1]?.[0] || parts[0]?.[1] || "")).toUpperCase();
+    let sum = 0;
+    for (let i = 0; i < String(name || "").length; i++) sum += name.charCodeAt(i);
+    return `<span class="avatar-chip av-${sum % 5}" aria-hidden="true">${escapeHtml(initials)}</span>`;
+  }
+
   function renderRoster() {
     const tbody = document.getElementById("rosterBody");
     if (!tbody || !state) return;
+
+    const cAll = document.getElementById("countAll");
+    const cPre = document.getElementById("countPresent");
+    const cAbs = document.getElementById("countAbsent");
+    const cFlg = document.getElementById("countFlagged");
+    if (cAll) cAll.textContent = state.roster.length;
+    if (cPre) cPre.textContent = state.present_count;
+    if (cAbs) cAbs.textContent = state.absent_count;
+    if (cFlg) cFlg.textContent = state.flagged_count;
 
     const q = searchQuery.trim().toLowerCase();
     const filtered = state.roster.filter((row) => {
@@ -401,7 +430,7 @@
     });
 
     if (!filtered.length) {
-      tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; padding:32px; color:#5B6B7F;">No students match the current filter.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; padding:38px 24px; color:var(--su-muted);">No students match the current filter. Try clearing the search box.</td></tr>`;
       return;
     }
 
@@ -430,10 +459,15 @@
 
       return `
         <tr class="${row.is_flagged ? "row-flagged" : ""}">
-          <td class="mono" style="font-weight:600; color:#0B2545;">${escapeHtml(row.roll)}</td>
+          <td class="mono" style="font-weight:700; color:var(--su-navy);">${escapeHtml(row.roll)}</td>
           <td>
-            <div class="student-name-cell">${escapeHtml(row.name)}</div>
-            <div class="student-meta">${escapeHtml(row.branch)} &bull; Year ${row.year}${escapeHtml(row.section)}${row.flag_reason ? " &bull; " + escapeHtml(row.flag_reason) : ""}</div>
+            <div style="display:flex; align-items:center; gap:10px;">
+              ${avatarChipHtml(row.name)}
+              <div>
+                <div class="student-name-cell">${escapeHtml(row.name)}</div>
+                <div class="student-meta">${escapeHtml(row.branch)} &bull; Year ${row.year}${escapeHtml(row.section)}${row.flag_reason ? " &bull; " + escapeHtml(row.flag_reason) : ""}</div>
+              </div>
+            </div>
           </td>
           <td>${statusBadge}</td>
           <td class="mono student-meta">${row.marked_at ? escapeHtml(row.marked_at) : "—"}</td>
@@ -504,8 +538,7 @@
 
     const regenPinBtn = document.getElementById("regenPinBtn");
     if (regenPinBtn) regenPinBtn.disabled = !state.is_active;
-    const pinEl = document.getElementById("pinDigits");
-    if (pinEl && state.pin_code) pinEl.textContent = state.pin_code;
+    if (state.pin_code) renderPinKeycaps(state.pin_code);
 
     const urlEl = document.getElementById("checkinUrlText");
     const previewEl = document.getElementById("openStudentPreview");

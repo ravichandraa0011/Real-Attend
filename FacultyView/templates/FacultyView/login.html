@@ -3,160 +3,489 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#071A33" />
     <title>Faculty Sign In — {{ institution_name }}</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
       rel="stylesheet"
     />
     <style>
+      :root {
+        --su-navy: #0B2545;
+        --su-navy-deep: #061529;
+        --su-royal: #134074;
+        --su-gold: #DFA839;
+        --su-gold-deep: #C8962E;
+        --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+      }
       * { box-sizing: border-box; }
       body {
         margin: 0;
         min-height: 100vh;
-        font-family: "Plus Jakarta Sans", sans-serif;
-        background: radial-gradient(circle at 80% 15%, #134074 0%, #071A33 65%);
+        font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        background: var(--su-navy-deep);
         color: #0F172A;
+        display: grid;
+        grid-template-columns: minmax(0, 1.18fr) minmax(420px, 0.82fr);
+        -webkit-font-smoothing: antialiased;
+      }
+
+      /* Left Architectural Stage */
+      .stage {
+        position: relative;
+        overflow: hidden;
+        background:
+          radial-gradient(circle at 22% 18%, rgba(223, 168, 57, 0.14), transparent 44%),
+          radial-gradient(circle at 82% 78%, rgba(27, 79, 143, 0.45), transparent 52%),
+          linear-gradient(155deg, #0B2545 0%, #061529 100%);
+        color: #FFFFFF;
+        padding: 44px 56px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        border-right: 1px solid rgba(223, 168, 57, 0.22);
+      }
+      .stage::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background-image:
+          linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+          linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+        background-size: 48px 48px;
+        mask-image: radial-gradient(circle at 38% 48%, #000 35%, transparent 88%);
+        pointer-events: none;
+      }
+      .stage-inner {
+        position: relative;
+        z-index: 1;
+        max-width: 580px;
+      }
+      .brand-row {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+      }
+      .brand-row strong {
+        display: block;
+        font-size: 18px;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+      }
+      .brand-row span {
+        font-size: 12.5px;
+        color: rgba(255, 255, 255, 0.72);
+      }
+      .status-pill {
+        margin-top: 44px;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 13px;
+        border-radius: 999px;
+        background: rgba(52, 211, 153, 0.12);
+        border: 1px solid rgba(52, 211, 153, 0.35);
+        font-size: 12px;
+        font-weight: 600;
+        color: #A7F3D0;
+      }
+      .pulse-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 999px;
+        background: #34D399;
+        box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.65);
+        animation: pulseRing 2.2s infinite;
+      }
+      @keyframes pulseRing {
+        0% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.55); }
+        70% { box-shadow: 0 0 0 8px rgba(52, 211, 153, 0); }
+        100% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0); }
+      }
+      .stage h1 {
+        margin: 18px 0 0;
+        font-size: clamp(32px, 3.6vw, 48px);
+        line-height: 1.08;
+        letter-spacing: -0.035em;
+        font-weight: 800;
+      }
+      .stage-lead {
+        margin: 16px 0 0;
+        font-size: 15.5px;
+        line-height: 1.62;
+        color: rgba(255, 255, 255, 0.78);
+        max-width: 52ch;
+      }
+      .spec-grid {
+        margin-top: 36px;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+      }
+      .spec-card {
+        padding: 16px 18px;
+        border-radius: 14px;
+        background: rgba(255, 255, 255, 0.045);
+        border: 1px solid rgba(255, 255, 255, 0.11);
+        backdrop-filter: blur(8px);
+      }
+      .spec-card svg {
+        color: var(--su-gold);
+        margin-bottom: 10px;
+      }
+      .spec-card h2 {
+        margin: 0;
+        font-size: 14px;
+        font-weight: 700;
+        color: #FFFFFF;
+      }
+      .spec-card p {
+        margin: 4px 0 0;
+        font-size: 12.5px;
+        line-height: 1.45;
+        color: rgba(255, 255, 255, 0.68);
+      }
+      .stage-foot {
+        position: relative;
+        z-index: 1;
+        margin-top: 36px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 14px;
+        align-items: center;
+        font-family: "JetBrains Mono", monospace;
+        font-size: 11.5px;
+        color: rgba(255, 255, 255, 0.58);
+      }
+      .stack-chip {
+        padding: 4px 9px;
+        border-radius: 6px;
+        background: rgba(255, 255, 255, 0.06);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+      }
+
+      /* Right Auth Column */
+      .auth-col {
+        background: #F4F7FB;
         display: flex;
         flex-direction: column;
         align-items: center;
         justify-content: center;
-        padding: 24px 16px;
+        padding: 36px 28px;
       }
-      .login-card {
+      .auth-card {
         width: 100%;
-        max-width: 440px;
+        max-width: 420px;
         background: #FFFFFF;
+        border: 1px solid #E2E8F0;
         border-radius: 22px;
-        overflow: hidden;
-        box-shadow: 0 32px 72px rgba(0, 0, 0, 0.42), 0 0 0 1px rgba(255, 255, 255, 0.08);
-        animation: cardRise 380ms cubic-bezier(0.23, 1, 0.32, 1) both;
+        padding: 32px 30px;
+        box-shadow: 0 24px 48px -20px rgba(11, 37, 69, 0.14), 0 4px 12px -4px rgba(11, 37, 69, 0.05);
+        animation: cardEnter 360ms var(--ease-out) both;
       }
-      @keyframes cardRise {
-        from { opacity: 0; transform: translateY(14px) scale(0.985); }
+      @keyframes cardEnter {
+        from { opacity: 0; transform: translateY(10px) scale(0.985); }
         to { opacity: 1; transform: translateY(0) scale(1); }
       }
-      @media (prefers-reduced-motion: reduce) {
-        .login-card { animation: none; }
+      .mobile-brand {
+        display: none;
+        align-items: center;
+        gap: 10px;
+        margin-bottom: 20px;
+        color: var(--su-navy);
       }
-      .login-top {
-        background: #0B2545;
-        color: #FFFFFF;
-        padding: 28px 28px 24px;
-        border-bottom: 3px solid #C8962E;
-        text-align: center;
+      .auth-card h2 {
+        margin: 0;
+        font-size: 24px;
+        font-weight: 800;
+        color: var(--su-navy);
+        letter-spacing: -0.025em;
       }
-      .login-top svg { margin-bottom: 10px; }
-      .login-top h1 { margin: 0; font-size: 21px; font-weight: 800; letter-spacing: -0.02em; }
-      .login-top p { margin: 5px 0 0; font-size: 13px; color: rgba(255,255,255,0.75); }
-      .login-body { padding: 26px 28px 28px; }
+      .auth-sub {
+        margin: 6px 0 24px;
+        font-size: 13.5px;
+        color: #5B6B7F;
+      }
       .err {
+        display: flex;
+        gap: 9px;
+        align-items: flex-start;
         background: #FEF3F2;
         color: #B42318;
         border: 1px solid #FECACA;
-        padding: 11px 14px;
-        border-radius: 10px;
+        padding: 11px 13px;
+        border-radius: 11px;
         font-size: 13px;
         font-weight: 500;
-        margin-bottom: 16px;
+        margin-bottom: 18px;
       }
       .field { margin-bottom: 16px; }
       .field label {
-        display: block;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
         font-size: 12.5px;
         font-weight: 700;
         color: #334155;
         margin-bottom: 6px;
       }
+      .caps-hint {
+        display: none;
+        font-size: 11px;
+        font-weight: 600;
+        color: #B45309;
+      }
+      .input-wrap {
+        position: relative;
+      }
       .field input {
         width: 100%;
-        padding: 11px 14px;
-        border-radius: 10px;
+        padding: 11.5px 14px;
+        border-radius: 11px;
         border: 1.5px solid #CBD5E1;
-        font-size: 14px;
+        background: #FFFFFF;
+        color: #0F172A;
+        font-size: 14.5px;
         font-family: inherit;
+        transition: border-color 150ms var(--ease-out), box-shadow 150ms var(--ease-out);
+      }
+      .field input.with-toggle {
+        padding-right: 44px;
       }
       .field input:focus-visible {
         outline: none;
-        border-color: #134074;
-        box-shadow: 0 0 0 3px rgba(200, 150, 46, 0.3);
+        border-color: var(--su-royal);
+        box-shadow: 0 0 0 3px rgba(200, 150, 46, 0.28);
       }
-      .btn-signin {
-        width: 100%;
-        padding: 12px;
+      .pw-toggle {
+        position: absolute;
+        right: 6px;
+        top: 50%;
+        transform: translateY(-50%);
+        width: 34px;
+        height: 34px;
         border: none;
-        border-radius: 10px;
-        background: #134074;
+        background: transparent;
+        color: #64748B;
+        border-radius: 8px;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        transition: color 140ms ease, background 140ms ease;
+      }
+      .pw-toggle:hover { color: var(--su-navy); background: #F1F5F9; }
+      .pw-toggle:focus-visible { outline: 2px solid var(--su-gold); }
+      .btn-signin {
+        margin-top: 6px;
+        width: 100%;
+        padding: 13px;
+        border: none;
+        border-radius: 11px;
+        background: var(--su-navy);
         color: #FFFFFF;
         font-size: 15px;
         font-weight: 700;
         cursor: pointer;
         font-family: inherit;
-        transition: background 150ms ease, transform 120ms ease;
+        box-shadow: 0 8px 20px -8px rgba(11, 37, 69, 0.5);
+        transition: background 150ms var(--ease-out), transform 130ms var(--ease-out), box-shadow 150ms var(--ease-out);
       }
-      .btn-signin:hover { background: #1B4F8F; }
-      .btn-signin:active { transform: scale(0.98); }
-      .student-link {
-        margin-top: 18px;
-        padding-top: 16px;
+      .btn-signin:hover {
+        background: var(--su-royal);
+        box-shadow: 0 12px 24px -10px rgba(11, 37, 69, 0.55);
+      }
+      .btn-signin:active { transform: scale(0.97); }
+      .divider {
+        margin: 22px 0 16px;
         border-top: 1px solid #E2E8F0;
-        text-align: center;
-        font-size: 13px;
-        color: #5B6B7F;
       }
-      .student-link a {
+      .quick-links {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+      }
+      .quick-link {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        padding: 9px 10px;
+        border-radius: 10px;
+        border: 1px solid #DCE3EC;
+        background: #F8FAFC;
         color: #134074;
+        font-size: 12.5px;
         font-weight: 700;
         text-decoration: none;
+        transition: background 140ms ease, border-color 140ms ease, transform 120ms ease;
       }
-      .student-link a:hover { text-decoration: underline; }
-      .foot {
-        margin-top: 18px;
+      .quick-link:hover { background: #EFF6FF; border-color: #BFDBFE; }
+      .quick-link:active { transform: scale(0.97); }
+      .auth-foot {
+        margin-top: 20px;
         font-size: 12px;
-        color: rgba(255,255,255,0.62);
+        color: #64748B;
         text-align: center;
+      }
+
+      @media (max-width: 920px) {
+        body { grid-template-columns: 1fr; background: linear-gradient(155deg, #0B2545 0%, #061529 100%); }
+        .stage { display: none; }
+        .auth-col { background: transparent; padding: 24px 16px; }
+        .mobile-brand { display: flex; }
+        .auth-foot { color: rgba(255, 255, 255, 0.65); }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .auth-card, .pulse-dot { animation: none; }
       }
     </style>
   </head>
   <body>
-    <article class="login-card">
-      <div class="login-top">
-        <svg width="48" height="48" viewBox="0 0 48 48" fill="none" aria-hidden="true">
-          <path d="M24 3L6 10.5V22.5C6 33.4 13.7 42.9 24 45.5C34.3 42.9 42 33.4 42 22.5V10.5L24 3Z" fill="#134074" stroke="#DFA839" stroke-width="2.2"/>
-          <rect x="17" y="17" width="6" height="6" rx="1" fill="#DFA839"/>
-          <rect x="25" y="17" width="6" height="6" rx="1" fill="#FFFFFF"/>
-          <rect x="17" y="25" width="6" height="6" rx="1" fill="#FFFFFF"/>
-          <rect x="25" y="25" width="6" height="6" rx="1" fill="#DFA839"/>
-        </svg>
-        <h1>{{ institution_name }}</h1>
-        <p>Faculty Attendance Portal &mdash; Secure Sign In</p>
+    <section class="stage" aria-label="Platform overview">
+      <div class="stage-inner">
+        <div class="brand-row">
+          <svg width="44" height="44" viewBox="0 0 48 48" fill="none" aria-hidden="true">
+            <path d="M24 3L6 10.5V22.5C6 33.4 13.7 42.9 24 45.5C34.3 42.9 42 33.4 42 22.5V10.5L24 3Z" fill="#134074" stroke="#DFA839" stroke-width="2.2"/>
+            <rect x="17" y="17" width="6" height="6" rx="1" fill="#DFA839"/>
+            <rect x="25" y="17" width="6" height="6" rx="1" fill="#FFFFFF"/>
+            <rect x="17" y="25" width="6" height="6" rx="1" fill="#FFFFFF"/>
+            <rect x="25" y="25" width="6" height="6" rx="1" fill="#DFA839"/>
+          </svg>
+          <div>
+            <strong>{{ institution_name }}</strong>
+            <span>Real-Attend &bull; Smart QR Attendance Platform</span>
+          </div>
+        </div>
+
+        <div class="status-pill">
+          <span class="pulse-dot" aria-hidden="true"></span>
+          Anti-proxy verification active
+        </div>
+
+        <h1>Classroom attendance built for real-world integrity.</h1>
+        <p class="stage-lead">
+          Launch rotating QR sessions in seconds, block forwarded screenshots and shared-device proxies, and track shortage risk across every section in real time.
+        </p>
+
+        <div class="spec-grid">
+          <div class="spec-card">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v3M14 20h6"/></svg>
+            <h2>HMAC Rotating QR</h2>
+            <p>Stateless time-window passes invalidate forwarded screenshots immediately.</p>
+          </div>
+          <div class="spec-card">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/></svg>
+            <h2>Dual-Fingerprint Lock</h2>
+            <p>Signed HttpOnly cookie plus device hash stops repeat check-ins per phone.</p>
+          </div>
+          <div class="spec-card">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-7-5.3-7-11a7 7 0 0114 0c0 5.7-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>
+            <h2>GPS Accuracy Fence</h2>
+            <p>Optional classroom geofence rejects coarse spoofed fixes and fails closed.</p>
+          </div>
+          <div class="spec-card">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>
+            <h2>Immutable Audit Log</h2>
+            <p>Every override, reopen, flag resolution, and backup export is recorded.</p>
+          </div>
+        </div>
       </div>
 
-      <div class="login-body">
+      <div class="stage-foot">
+        <span class="stack-chip">Django 5.2 LTS</span>
+        <span class="stack-chip">PostgreSQL 16</span>
+        <span class="stack-chip">Redis 7</span>
+        <span class="stack-chip">Nginx Alpine</span>
+      </div>
+    </section>
+
+    <main class="auth-col">
+      <div class="auth-card">
+        <div class="mobile-brand">
+          <svg width="34" height="34" viewBox="0 0 48 48" fill="none" aria-hidden="true">
+            <path d="M24 3L6 10.5V22.5C6 33.4 13.7 42.9 24 45.5C34.3 42.9 42 33.4 42 22.5V10.5L24 3Z" fill="#0B2545" stroke="#DFA839" stroke-width="2.4"/>
+            <rect x="17" y="17" width="6" height="6" rx="1" fill="#DFA839"/>
+            <rect x="25" y="17" width="6" height="6" rx="1" fill="#FFFFFF"/>
+            <rect x="17" y="25" width="6" height="6" rx="1" fill="#FFFFFF"/>
+            <rect x="25" y="25" width="6" height="6" rx="1" fill="#DFA839"/>
+          </svg>
+          <div>
+            <strong style="display:block; font-size:15px;">{{ institution_name }}</strong>
+            <span style="font-size:12px; color:#5B6B7F;">Faculty Attendance Portal</span>
+          </div>
+        </div>
+
+        <h2>Sign in</h2>
+        <p class="auth-sub">Use your faculty account to manage live classroom sessions.</p>
+
         {% if error %}
-          <div class="err">{{ error }}</div>
+          <div class="err" role="alert">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" style="flex-shrink:0; margin-top:1px;"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg>
+            <span>{{ error }}</span>
+          </div>
         {% endif %}
 
         <form method="POST">
           {% csrf_token %}
           <input type="hidden" name="next" value="{{ next }}" />
           <div class="field">
-            <label for="id_username">Faculty Username</label>
-            <input type="text" id="id_username" name="username" autocomplete="username" required autofocus />
+            <label for="id_username">Faculty username</label>
+            <input type="text" id="id_username" name="username" autocomplete="username" placeholder="e.g., faculty" required autofocus />
           </div>
           <div class="field">
-            <label for="id_password">Password</label>
-            <input type="password" id="id_password" name="password" autocomplete="current-password" required />
+            <label for="id_password">
+              <span>Password</span>
+              <span class="caps-hint" id="capsHint">Caps Lock is on</span>
+            </label>
+            <div class="input-wrap">
+              <input type="password" id="id_password" name="password" class="with-toggle" autocomplete="current-password" placeholder="Enter your password" required />
+              <button type="button" class="pw-toggle" id="pwToggle" aria-label="Show password" title="Show password">
+                <svg id="eyeIcon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg>
+              </button>
+            </div>
           </div>
-          <button type="submit" class="btn-signin">Sign In to Console</button>
+          <button type="submit" class="btn-signin">Sign in to console</button>
         </form>
 
-        <div class="student-link">
-          Are you a student? <a href="{% url 'my_attendance' %}">Check your attendance by USN &rarr;</a>
+        <div class="divider"></div>
+
+        <div class="quick-links">
+          <a href="{% url 'my_attendance' %}" class="quick-link">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+            Student Lookup
+          </a>
+          <a href="{% url 'qr_scanner' %}" class="quick-link">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 7V5a2 2 0 012-2h2M17 3h2a2 2 0 012 2v2M21 17v2a2 2 0 01-2 2h-2M7 21H5a2 2 0 01-2-2v-2"/><path d="M7 12h10"/></svg>
+            Scan QR Code
+          </a>
         </div>
       </div>
-    </article>
-    <p class="foot">&copy; 2026 {{ institution_name }}, {{ institution_location }}</p>
+
+      <p class="auth-foot">&copy; 2026 {{ institution_name }}, {{ institution_location }}</p>
+    </main>
+
+    <script>
+      (function () {
+        const pw = document.getElementById("id_password");
+        const btn = document.getElementById("pwToggle");
+        const caps = document.getElementById("capsHint");
+        btn?.addEventListener("click", () => {
+          const showing = pw.type === "text";
+          pw.type = showing ? "password" : "text";
+          btn.setAttribute("aria-label", showing ? "Show password" : "Hide password");
+          btn.setAttribute("title", showing ? "Show password" : "Hide password");
+          pw.focus();
+        });
+        function checkCaps(e) {
+          if (!caps || !e.getModifierState) return;
+          caps.style.display = e.getModifierState("CapsLock") ? "inline" : "none";
+        }
+        pw?.addEventListener("keydown", checkCaps);
+        pw?.addEventListener("keyup", checkCaps);
+      })();
+    </script>
   </body>
 </html>
