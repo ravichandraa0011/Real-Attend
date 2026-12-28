@@ -151,7 +151,7 @@
       <div class="site-footer-inner">
         <span>&copy; 2026 {{ institution_name }}, {{ institution_location }} &mdash; Real-Attend</span>
         <span>
-          HMAC-SHA256 anti-proxy verified
+          {{ ui_strings.footer_verified }}
           {% if request.user.is_authenticated and request.user.is_staff %}
             &bull; <a href="{% url 'system_status' %}" class="footer-diag-link">System Diagnostics</a>
           {% endif %}

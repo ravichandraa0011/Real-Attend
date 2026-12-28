@@ -461,7 +461,7 @@
     </main>
 
     <footer class="proj-foot">
-      <span>HMAC-SHA256 rotating anti-proxy pass &bull; {{ institution_location }}</span>
+      <span>Verified classroom QR pass &bull; {{ institution_location }}</span>
       <span><span class="kbd">F</span> Fullscreen &nbsp;&bull;&nbsp; <span class="kbd">S</span> Sound &nbsp;&bull;&nbsp; <span class="kbd">Esc</span> Exit</span>
     </footer>
 
@@ -564,7 +564,7 @@
         } else {
           const ratio = Math.max(0, Math.min(1, countdown / state.rotate_interval_sec));
           bar.style.transform = `scaleX(${ratio})`;
-          timer.textContent = `Anti-proxy QR refreshes in ${Math.max(0, countdown)}s`;
+          timer.textContent = `QR refreshes in ${Math.max(0, countdown)}s`;
         }
 
         renderRoomGrid(state.present_count, state.total_eligible);

@@ -8,6 +8,7 @@ from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 
 from FacultyView.models import AttendanceRecord, AttendanceSession, Course, LeaveRequest, Student
+from FacultyView.ui_strings import UI_STRINGS
 from FacultyView.utils import (
     attach_device_cookie,
     attendance_recovery_plan,
@@ -52,8 +53,8 @@ def student_checkin(request, token: str):
             "StudentView/status.html",
             {
                 "status_type": "error",
-                "title": "Invalid attendance link",
-                "message": "This QR code does not match any active session. Scan the latest code shown on the classroom projector.",
+                "title": UI_STRINGS["qr_invalid_title"],
+                "message": UI_STRINGS["qr_invalid_message"],
             },
             status=404,
         )
@@ -65,8 +66,12 @@ def student_checkin(request, token: str):
             "StudentView/status.html",
             {
                 "status_type": "closed",
-                "title": "Session has ended",
-                "message": f"Attendance for {session.course.code} — {session.course.name} is now closed. Contact {session.course.faculty_name} for manual assistance.",
+                "title": UI_STRINGS["session_closed_title"],
+                "message": UI_STRINGS["session_closed_message"].format(
+                    course_code=session.course.code,
+                    course_name=session.course.name,
+                    faculty_name=session.course.faculty_name,
+                ),
             },
         )
 
@@ -76,8 +81,8 @@ def student_checkin(request, token: str):
             "StudentView/status.html",
             {
                 "status_type": "expired",
-                "title": "QR code expired",
-                "message": "For anti-proxy protection, classroom QR codes rotate automatically. Please scan the fresh code currently displayed on the projector.",
+                "title": UI_STRINGS["qr_expired_title"],
+                "message": UI_STRINGS["qr_expired_message"],
             },
         )
 
@@ -103,23 +108,26 @@ def student_checkin(request, token: str):
         locked, lockout_sec = is_pin_locked(session.id, lock_id)
         if locked:
             lockout_seconds = max(1, int(lockout_sec or 1))
-            error = f"Too many incorrect PIN attempts. Please wait {lockout_seconds} seconds before trying again."
+            error = UI_STRINGS["pin_locked"].format(seconds=lockout_seconds)
         elif not roll:
-            error = "Please select your name and USN from the list."
+            error = UI_STRINGS["roll_missing"]
         elif session.require_pin and entered_pin != session.pin_code:
             attempts = record_pin_failure(session.id, lock_id)
             remaining = max(0, getattr(settings, "PIN_MAX_ATTEMPTS", 5) - attempts)
             if remaining == 0:
                 lockout_seconds = max(1, int(lockout_sec or getattr(settings, "PIN_LOCKOUT_SECONDS", 300)))
-                error = f"Maximum PIN attempts reached. Check-in is temporarily locked for {lockout_seconds} seconds."
+                error = UI_STRINGS["pin_wrong_locked"].format(seconds=lockout_seconds)
             else:
-                error = f"Incorrect classroom PIN. {remaining} attempt(s) remaining before temporary lockout."
+                error = UI_STRINGS["pin_wrong_remaining"].format(
+                    remaining=remaining,
+                    plural="" if remaining == 1 else "s",
+                )
         else:
             clear_pin_failures(session.id, lock_id)
             # Enforce cohort membership so students from another branch/year cannot spoof attendance
             student = eligible_qs.filter(s_roll=roll).first()
             if not student:
-                error = "Your USN is not enrolled in this course section."
+                error = UI_STRINGS["not_enrolled"]
             else:
                 existing = AttendanceRecord.objects.filter(session=session, student=student).first()
                 if existing:
@@ -159,7 +167,7 @@ def student_checkin(request, token: str):
                     if session.latitude is None or session.longitude is None:
                         if session.enforce_geofence:
                             geo_blocked = True
-                            error = "Classroom geofence coordinates are not configured. Contact your faculty."
+                            error = UI_STRINGS["gps_missing_config"]
                         else:
                             geo_flag = "Classroom GPS coordinates missing"
                     else:
@@ -175,7 +183,7 @@ def student_checkin(request, token: str):
                                 if gps_accuracy_m is not None and gps_accuracy_m > max_acc:
                                     if session.enforce_geofence:
                                         geo_blocked = True
-                                        error = f"GPS accuracy too low (±{int(gps_accuracy_m)}m > {max_acc}m). Move near a window or retry."
+                                        error = UI_STRINGS["gps_low_accuracy"].format(accuracy=int(gps_accuracy_m))
                                     else:
                                         geo_flag = f"Low GPS accuracy (±{int(gps_accuracy_m)}m)"
                                 else:
@@ -183,26 +191,29 @@ def student_checkin(request, token: str):
                                     if distance_m > effective_radius:
                                         if session.enforce_geofence:
                                             geo_blocked = True
-                                            error = f"You are {int(distance_m)}m away from the classroom (allowed: {int(effective_radius)}m)."
+                                            error = UI_STRINGS["gps_outside_room"].format(
+                                                distance=int(distance_m),
+                                                limit=int(effective_radius),
+                                            )
                                         else:
                                             geo_flag = f"Outside classroom radius ({int(distance_m)}m > {int(effective_radius)}m)"
                             except ValueError:
                                 if session.enforce_geofence:
                                     geo_blocked = True
-                                    error = "Invalid GPS coordinates submitted."
+                                    error = UI_STRINGS["gps_invalid"]
                                 else:
                                     geo_flag = "Invalid GPS coordinates submitted"
                         else:
                             if session.enforce_geofence:
                                 geo_blocked = True
-                                error = "Location verification is required for this class. Please allow GPS access and retry."
+                                error = UI_STRINGS["gps_required"]
                             else:
                                 geo_flag = "GPS location not provided"
 
                 if geo_blocked:
                     pass
                 elif dup_device and session.block_duplicate_device:
-                    error = "This device has already been used to mark attendance in this session. Contact your faculty if you share a device."
+                    error = UI_STRINGS["device_already_used"]
                 else:
                     reasons = []
                     if dup_device:
@@ -431,13 +442,13 @@ def submit_leave_view(request):
         doc = request.FILES.get("supporting_document")
 
         if not student:
-            error = f"No active student profile found for {usn or request.user.username}."
+            error = UI_STRINGS["leave_missing_student"].format(identifier=usn or request.user.username)
         elif not reason:
-            error = "Please provide a short reason for your request."
+            error = UI_STRINGS["leave_missing_reason"]
         elif category == "medical" and not doc:
-            error = "Medical leave requests require a supporting document upload (PDF/JPG/PNG)."
+            error = UI_STRINGS["leave_medical_doc_required"]
         elif doc and doc.size > 5 * 1024 * 1024:
-            error = "Supporting document must be smaller than 5 MB."
+            error = UI_STRINGS["leave_doc_too_large"]
         else:
             session_obj = AttendanceSession.objects.filter(id=session_id).first() if session_id else None
             lr = LeaveRequest.objects.create(
@@ -456,7 +467,7 @@ def submit_leave_view(request):
                 "leave_date": str(leave_date),
                 "session_label": f"{session_obj.course.code} ({session_obj.room})" if session_obj else "General (entire day)",
             }
-            notice = f"Leave/OD request submitted for {student.s_roll}. Reference ID: {reference_id}."
+            notice = UI_STRINGS["leave_submitted"].format(usn=student.s_roll, ref_id=reference_id)
 
     recent_sessions = AttendanceSession.objects.select_related("course").filter(is_deleted=False).order_by("-started_at")[:15]
     return render(
@@ -488,7 +499,7 @@ def submitted(request):
         "StudentView/status.html",
         {
             "status_type": "success",
-            "title": "Attendance recorded",
-            "message": "Your attendance has been saved to Sharnbasva University records. You may close this page.",
+            "title": UI_STRINGS["submitted_title"],
+            "message": UI_STRINGS["submitted_message"],
         },
     )
