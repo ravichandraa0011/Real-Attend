@@ -367,7 +367,15 @@
   <div class="modal-backdrop" id="newSessionModal" role="dialog" aria-modal="true" aria-labelledby="newSessionTitle">
     <div class="modal-card">
       <div class="modal-header">
-        <h2 id="newSessionTitle">Start New Attendance Session</h2>
+        <div class="modal-title-wrap">
+          <span class="modal-title-icon" aria-hidden="true">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v3M14 20h6"/></svg>
+          </span>
+          <div>
+            <h2 id="newSessionTitle">Start New Attendance Session</h2>
+            <p class="modal-subtitle">Configure your classroom QR pass and check-in rules.</p>
+          </div>
+        </div>
         <button type="button" class="btn btn-outline btn-icon" id="closeNewSessionModal" aria-label="Close modal">&times;</button>
       </div>
       <form id="newSessionForm">
@@ -388,9 +396,15 @@
             {% endif %}
           </div>
 
-          <div class="field">
-            <label for="roomInput">Room / Hall</label>
-            <input type="text" id="roomInput" name="room" value="LH-204" required />
+          <div class="form-grid">
+            <div class="field">
+              <label for="roomInput">Room / Hall</label>
+              <input type="text" id="roomInput" name="room" value="LH-204" required />
+            </div>
+            <div class="field">
+              <label for="notesInput">Lecture Topic (optional)</label>
+              <input type="text" id="notesInput" name="notes" placeholder="e.g., Unit 4 — Transactions" />
+            </div>
           </div>
 
           <div class="form-grid">
@@ -416,59 +430,73 @@
             </div>
           </div>
 
-          <div class="field">
-            <label for="notesInput">Lecture Topic (optional)</label>
-            <input type="text" id="notesInput" name="notes" placeholder="e.g., Unit 4 — Transactions & Concurrency" />
+          <div class="switch-group">
+            <label class="switch-card">
+              <span class="switch-copy">
+                <span class="switch-title">Require 4-digit classroom PIN</span>
+                <span class="switch-desc">Students enter the PIN shown on the classroom screen.</span>
+              </span>
+              <span class="switch-control">
+                <input type="checkbox" name="require_pin" checked />
+                <span class="switch-track"><span class="switch-thumb"></span></span>
+              </span>
+            </label>
+
+            <label class="switch-card">
+              <span class="switch-copy">
+                <span class="switch-title">One check-in per device</span>
+                <span class="switch-desc">Prevents a second student from marking on the same phone.</span>
+              </span>
+              <span class="switch-control">
+                <input type="checkbox" name="block_duplicate_device" checked />
+                <span class="switch-track"><span class="switch-thumb"></span></span>
+              </span>
+            </label>
+
+            <label class="switch-card">
+              <span class="switch-copy">
+                <span class="switch-title">Verify classroom location</span>
+                <span class="switch-desc">Optionally require students to be within the room radius.</span>
+              </span>
+              <span class="switch-control">
+                <input type="checkbox" name="enable_geofence" id="enableGeoCheck" />
+                <span class="switch-track"><span class="switch-thumb"></span></span>
+              </span>
+            </label>
           </div>
 
-          <label class="checkbox-row">
-            <input type="checkbox" name="require_pin" checked />
-            Require 4-digit classroom PIN on student check-in
-          </label>
-
-          <label class="checkbox-row">
-            <input type="checkbox" name="block_duplicate_device" checked />
-            Block second student check-in from the same device (strict anti-proxy)
-          </label>
-
-          <div style="border-top:1px solid var(--su-border); padding-top:12px;">
-            <label class="checkbox-row" style="margin-bottom:8px;">
-              <input type="checkbox" name="enable_geofence" id="enableGeoCheck" />
-              Verify student classroom location (GPS geofence)
-            </label>
-            <div id="geoFields" class="geo-panel">
-              <div class="form-grid">
-                <div class="field">
-                  <label for="geoLat">Latitude</label>
-                  <input type="number" step="any" id="geoLat" name="latitude" placeholder="17.3297" />
-                </div>
-                <div class="field">
-                  <label for="geoLon">Longitude</label>
-                  <input type="number" step="any" id="geoLon" name="longitude" placeholder="76.8343" />
-                </div>
+          <div id="geoFields" class="geo-panel">
+            <div class="form-grid">
+              <div class="field">
+                <label for="geoLat">Latitude</label>
+                <input type="number" step="any" id="geoLat" name="latitude" placeholder="17.3297" />
               </div>
-              <div class="form-grid" style="align-items:end;">
-                <div class="field">
-                  <label for="geoRadius">Allowed Radius (meters)</label>
-                  <select id="geoRadius" name="geofence_radius_m">
-                    <option value="50">50 m (Single Hall)</option>
-                    <option value="100" selected>100 m (Block)</option>
-                    <option value="200">200 m (Campus Wing)</option>
-                  </select>
-                </div>
-                <button type="button" class="btn btn-outline btn-sm" id="captureGpsBtn">Use My Location</button>
+              <div class="field">
+                <label for="geoLon">Longitude</label>
+                <input type="number" step="any" id="geoLon" name="longitude" placeholder="76.8343" />
               </div>
-              <label class="checkbox-row">
-                <input type="checkbox" name="enforce_geofence" />
-                Strictly block students outside radius (default: flag alert)
-              </label>
             </div>
+            <div class="form-grid" style="align-items:end;">
+              <div class="field">
+                <label for="geoRadius">Allowed Radius (meters)</label>
+                <select id="geoRadius" name="geofence_radius_m">
+                  <option value="50">50 m (Single Hall)</option>
+                  <option value="100" selected>100 m (Block)</option>
+                  <option value="200">200 m (Campus Wing)</option>
+                </select>
+              </div>
+              <button type="button" class="btn btn-outline btn-sm" id="captureGpsBtn">Use My Location</button>
+            </div>
+            <label class="checkbox-row">
+              <input type="checkbox" name="enforce_geofence" />
+              Strictly block students outside radius (default: flag for review)
+            </label>
           </div>
         </div>
 
         <div class="modal-footer">
           <button type="button" class="btn btn-outline" id="cancelNewSessionModal">Cancel</button>
-          <button type="submit" class="btn btn-primary" {% if not courses %}disabled{% endif %}>Launch Session</button>
+          <button type="submit" class="btn btn-gold" {% if not courses %}disabled{% endif %}>Launch Session</button>
         </div>
       </form>
     </div>

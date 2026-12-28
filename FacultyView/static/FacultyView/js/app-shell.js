@@ -296,7 +296,248 @@ document.addEventListener("pointerdown", (e) => {
   document.fonts?.ready.then(sync);
 })();
 
-document.addEventListener("DOMContentLoaded", () => window.SU.initSegmentedControls());
+document.addEventListener("DOMContentLoaded", () => {
+  window.SU.initSegmentedControls();
+  window.SU.portalModals();
+  window.SU.enhanceSelects();
+});
+
+// Portal every .modal-backdrop to document.body & lock scroll when any modal is open
+window.SU.portalModals = function () {
+  const syncBodyLock = () => {
+    const anyOpen = Boolean(document.querySelector(".modal-backdrop.open"));
+    document.documentElement.classList.toggle("modal-open", anyOpen);
+    document.body.classList.toggle("modal-open", anyOpen);
+  };
+  const mo = new MutationObserver(syncBodyLock);
+  document.querySelectorAll(".modal-backdrop").forEach((m) => {
+    if (m.parentElement !== document.body) {
+      document.body.appendChild(m);
+    }
+    mo.observe(m, { attributes: true, attributeFilter: ["class"] });
+  });
+  syncBodyLock();
+};
+
+// Progressive-enhancement Custom Linear/Stripe Dropdown for native <select>
+window.SU.enhanceSelects = function () {
+  const selects = document.querySelectorAll("select.session-switcher, .modal-card select, select[data-custom-select]");
+  let openEntry = null;
+
+  const closeOpen = (restoreFocus = false) => {
+    if (!openEntry) return;
+    const { wrap, menu, trigger } = openEntry;
+    wrap.classList.remove("open");
+    menu.classList.remove("open", "flip-up");
+    trigger.setAttribute("aria-expanded", "false");
+    openEntry = null;
+    if (restoreFocus) trigger.focus();
+  };
+
+  const positionMenu = (trigger, menu) => {
+    const r = trigger.getBoundingClientRect();
+    const menuH = Math.min(280, menu.scrollHeight || 220);
+    const spaceBelow = window.innerHeight - r.bottom - 12;
+    const flip = spaceBelow < Math.min(menuH, 180) && r.top > spaceBelow;
+    menu.classList.toggle("flip-up", flip);
+    menu.style.minWidth = `${Math.max(r.width, 200)}px`;
+    menu.style.maxWidth = `${Math.min(window.innerWidth - 24, Math.max(r.width, 360))}px`;
+    const left = Math.max(12, Math.min(r.left, window.innerWidth - Math.max(r.width, 220) - 12));
+    menu.style.left = `${left}px`;
+    if (flip) {
+      menu.style.top = "auto";
+      menu.style.bottom = `${window.innerHeight - r.top + 6}px`;
+    } else {
+      menu.style.bottom = "auto";
+      menu.style.top = `${r.bottom + 6}px`;
+    }
+  };
+
+  selects.forEach((sel) => {
+    if (sel.dataset.suEnhanced === "true") return;
+    sel.dataset.suEnhanced = "true";
+
+    const isSwitcher = sel.classList.contains("session-switcher");
+    const wrap = document.createElement("div");
+    wrap.className = "su-select-wrap" + (isSwitcher ? " is-switcher" : "");
+    sel.parentNode.insertBefore(wrap, sel);
+    wrap.appendChild(sel);
+    sel.classList.add("su-select-native");
+    sel.setAttribute("tabindex", "-1");
+    sel.setAttribute("aria-hidden", "true");
+
+    const trigger = document.createElement("button");
+    trigger.type = "button";
+    trigger.className = "su-select-trigger";
+    trigger.setAttribute("aria-haspopup", "listbox");
+    trigger.setAttribute("aria-expanded", "false");
+    const labelText = sel.getAttribute("aria-label") || (sel.id ? document.querySelector(`label[for="${sel.id}"]`)?.textContent?.trim() : "") || "Select option";
+    trigger.setAttribute("aria-label", labelText);
+
+    const lblSpan = document.createElement("span");
+    lblSpan.className = "su-select-label";
+    const chev = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    chev.setAttribute("viewBox", "0 0 24 24");
+    chev.setAttribute("fill", "none");
+    chev.setAttribute("stroke", "currentColor");
+    chev.setAttribute("stroke-width", "2.2");
+    chev.setAttribute("class", "su-select-chevron");
+    chev.setAttribute("aria-hidden", "true");
+    const chevPath = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
+    chevPath.setAttribute("points", "6 9 12 15 18 9");
+    chev.appendChild(chevPath);
+    trigger.append(lblSpan, chev);
+    wrap.appendChild(trigger);
+
+    const menu = document.createElement("div");
+    menu.className = "su-select-menu";
+    menu.setAttribute("role", "listbox");
+    menu.setAttribute("aria-label", labelText);
+    document.body.appendChild(menu);
+
+    const parseOpt = (raw) => {
+      const hasLive = /\s*★\s*LIVE\s*$/i.test(raw);
+      const clean = raw.replace(/\s*★\s*LIVE\s*$/i, "").trim();
+      return { clean, hasLive };
+    };
+
+    const syncTrigger = () => {
+      const cur = sel.options[sel.selectedIndex] || sel.options[0];
+      const existingPill = trigger.querySelector(".su-select-live-pill");
+      if (existingPill) existingPill.remove();
+      if (!cur) { lblSpan.textContent = "—"; return; }
+      const { clean, hasLive } = parseOpt(cur.textContent || "");
+      lblSpan.textContent = clean;
+      if (hasLive) {
+        const pill = document.createElement("span");
+        pill.className = "su-select-live-pill";
+        const dot = document.createElement("span");
+        dot.className = "su-select-live-dot";
+        dot.setAttribute("aria-hidden", "true");
+        pill.append(dot, document.createTextNode("LIVE"));
+        trigger.insertBefore(pill, chev);
+      }
+    };
+
+    let activeIdx = Math.max(0, sel.selectedIndex);
+
+    const renderOptions = () => {
+      menu.innerHTML = "";
+      Array.from(sel.options).forEach((opt, idx) => {
+        const { clean, hasLive } = parseOpt(opt.textContent || "");
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "su-select-option" + (opt.selected ? " is-selected" : "") + (idx === activeIdx ? " is-active" : "");
+        btn.setAttribute("role", "option");
+        btn.setAttribute("aria-selected", String(Boolean(opt.selected)));
+        btn.dataset.idx = String(idx);
+
+        const main = document.createElement("span");
+        main.className = "su-select-opt-main";
+        const txt = document.createElement("span");
+        txt.className = "su-select-opt-text";
+        txt.textContent = clean;
+        main.appendChild(txt);
+        if (hasLive) {
+          const pill = document.createElement("span");
+          pill.className = "su-select-live-pill";
+          const dot = document.createElement("span");
+          dot.className = "su-select-live-dot";
+          dot.setAttribute("aria-hidden", "true");
+          pill.append(dot, document.createTextNode("LIVE"));
+          main.appendChild(pill);
+        }
+
+        const chk = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+        chk.setAttribute("viewBox", "0 0 24 24");
+        chk.setAttribute("fill", "none");
+        chk.setAttribute("stroke", "currentColor");
+        chk.setAttribute("stroke-width", "2.6");
+        chk.setAttribute("class", "su-select-check");
+        chk.setAttribute("aria-hidden", "true");
+        const p = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
+        p.setAttribute("points", "20 6 9 17 4 12");
+        chk.appendChild(p);
+
+        btn.append(main, chk);
+        btn.addEventListener("mouseenter", () => {
+          activeIdx = idx;
+          menu.querySelectorAll(".su-select-option").forEach((el, i) => el.classList.toggle("is-active", i === idx));
+        });
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          selectIndex(idx);
+        });
+        menu.appendChild(btn);
+      });
+    };
+
+    const selectIndex = (idx) => {
+      const changed = sel.selectedIndex !== idx;
+      sel.selectedIndex = idx;
+      syncTrigger();
+      closeOpen(true);
+      if (changed) {
+        sel.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+    };
+
+    const openMenu = () => {
+      if (openEntry && openEntry.wrap === wrap) { closeOpen(true); return; }
+      closeOpen(false);
+      activeIdx = Math.max(0, sel.selectedIndex);
+      renderOptions();
+      positionMenu(trigger, menu);
+      wrap.classList.add("open");
+      menu.classList.add("open");
+      trigger.setAttribute("aria-expanded", "true");
+      openEntry = { wrap, menu, trigger };
+      const cur = menu.querySelector(".su-select-option.is-selected");
+      cur?.scrollIntoView({ block: "nearest" });
+    };
+
+    trigger.addEventListener("click", (e) => {
+      e.stopPropagation();
+      openMenu();
+    });
+
+    trigger.addEventListener("keydown", (e) => {
+      const len = sel.options.length;
+      if (!len) return;
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        if (!openEntry || openEntry.wrap !== wrap) { openMenu(); return; }
+        activeIdx = e.key === "ArrowDown" ? (activeIdx + 1) % len : (activeIdx - 1 + len) % len;
+        menu.querySelectorAll(".su-select-option").forEach((el, i) => el.classList.toggle("is-active", i === activeIdx));
+        menu.children[activeIdx]?.scrollIntoView({ block: "nearest" });
+      } else if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        if (!openEntry || openEntry.wrap !== wrap) openMenu();
+        else selectIndex(activeIdx);
+      } else if (e.key === "Escape" && openEntry && openEntry.wrap === wrap) {
+        e.preventDefault();
+        e.stopPropagation();
+        closeOpen(true);
+      }
+    });
+
+    sel.addEventListener("change", syncTrigger);
+    syncTrigger();
+  });
+
+  document.addEventListener("click", (e) => {
+    if (openEntry && !openEntry.menu.contains(e.target) && !openEntry.trigger.contains(e.target)) {
+      closeOpen(false);
+    }
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && openEntry) {
+      e.stopPropagation();
+      closeOpen(true);
+    }
+  }, true);
+  window.addEventListener("resize", () => { if (openEntry) positionMenu(openEntry.trigger, openEntry.menu); }, { passive: true });
+};
 
 // Topbar scroll elevation
 (function () {
