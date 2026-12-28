@@ -10,7 +10,7 @@
     </div>
     <div class="header-actions">
       <form method="GET" style="margin:0;">
-        <select name="action" class="session-switcher" aria-label="Filter audit events by action" onchange="this.form.submit()">
+        <select name="action" class="session-switcher" aria-label="Filter audit events by action" data-auto-submit>
           <option value="">All Actions</option>
           {% for a in actions %}
             <option value="{{ a }}" {% if action_filter == a %}selected{% endif %}>{{ a }}</option>

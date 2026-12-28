@@ -1,3 +1,4 @@
+{% load static %}
 <!DOCTYPE html>
 <html lang="en">
   <head>
@@ -6,9 +7,8 @@
     <meta name="theme-color" content="#071A33" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <title>QR Scanner — {{ institution_name }}</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+    <link rel="preload" href="{% static 'FacultyView/fonts/PlusJakartaSans-latin.woff2' %}" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="{% static 'FacultyView/fonts.css' %}?v=1.0" />
     <style>
       * { box-sizing: border-box; }
       body {
@@ -100,69 +100,6 @@
         <button type="submit">Go</button>
       </form>
     </main>
-    <script>
-      const statusEl = document.getElementById("scanStatus");
-      const video = document.getElementById("cam");
-
-      function setStatus(text, kind = "") {
-        statusEl.textContent = text;
-        statusEl.className = "status-text" + (kind ? " " + kind : "");
-      }
-
-      function safeNavigateCheckin(raw) {
-        try {
-          const parsed = new URL(raw, window.location.origin);
-          const sameOrigin = parsed.origin === window.location.origin;
-          const validPath = /^\/checkin\/[A-Za-z0-9_-]{6,64}\/?$/.test(parsed.pathname);
-          if (sameOrigin && validPath) {
-            setStatus("QR verified! Opening check-in…", "success");
-            window.location.href = parsed.pathname;
-            return true;
-          }
-        } catch (_) {}
-        setStatus("Blocked unsafe link. Only valid same-origin /checkin/ QR codes are allowed.", "error");
-        return false;
-      }
-
-      document.getElementById("manualForm").addEventListener("submit", (e) => {
-        e.preventDefault();
-        const url = document.getElementById("manualUrl").value.trim();
-        if (url) safeNavigateCheckin(url);
-      });
-
-      async function startScanner() {
-        if (!("mediaDevices" in navigator) || !navigator.mediaDevices.getUserMedia) {
-          setStatus("Camera access requires HTTPS or localhost. Use your phone camera app or paste the URL below.");
-          return;
-        }
-        try {
-          const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
-          video.srcObject = stream;
-          await video.play();
-          setStatus("Point your camera at the classroom projector QR code.");
-          if ("BarcodeDetector" in window) {
-            const detector = new BarcodeDetector({ formats: ["qr_code"] });
-            const poll = async () => {
-              if (!document.hidden) {
-                try {
-                  const codes = await detector.detect(video);
-                  if (codes.length && codes[0].rawValue && safeNavigateCheckin(codes[0].rawValue)) {
-                    stream.getTracks().forEach((t) => t.stop());
-                    return;
-                  }
-                } catch (_) {}
-              }
-              setTimeout(poll, 200); // Throttled 5 FPS (battery & CPU friendly)
-            };
-            setTimeout(poll, 200);
-          } else {
-            setStatus("Live camera ready. On browsers without BarcodeDetector, use your phone's native camera app.");
-          }
-        } catch (err) {
-          setStatus("Camera permission denied or unavailable. Paste the projector check-in link below.", "error");
-        }
-      }
-      startScanner();
-    </script>
+    <script src="{% static 'FacultyView/js/scanner.js' %}?v=1.0" defer></script>
   </body>
 </html>

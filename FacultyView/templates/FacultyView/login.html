@@ -1,3 +1,4 @@
+{% load static %}
 <!DOCTYPE html>
 <html lang="en">
   <head>
@@ -5,12 +6,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#071A33" />
     <title>Faculty Sign In — {{ institution_name }}</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
-      rel="stylesheet"
-    />
+    <link rel="preload" href="{% static 'FacultyView/fonts/PlusJakartaSans-latin.woff2' %}" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="{% static 'FacultyView/fonts.css' %}?v=1.0" />
     <style>
       :root {
         --su-navy: #0B2545;
@@ -469,25 +466,6 @@
       <p class="auth-foot">&copy; 2026 {{ institution_name }}, {{ institution_location }}</p>
     </main>
 
-    <script>
-      (function () {
-        const pw = document.getElementById("id_password");
-        const btn = document.getElementById("pwToggle");
-        const caps = document.getElementById("capsHint");
-        btn?.addEventListener("click", () => {
-          const showing = pw.type === "text";
-          pw.type = showing ? "password" : "text";
-          btn.setAttribute("aria-label", showing ? "Show password" : "Hide password");
-          btn.setAttribute("title", showing ? "Show password" : "Hide password");
-          pw.focus();
-        });
-        function checkCaps(e) {
-          if (!caps || !e.getModifierState) return;
-          caps.style.display = e.getModifierState("CapsLock") ? "inline" : "none";
-        }
-        pw?.addEventListener("keydown", checkCaps);
-        pw?.addEventListener("keyup", checkCaps);
-      })();
-    </script>
+    <script src="{% static 'FacultyView/js/auth-login.js' %}?v=1.0" defer></script>
   </body>
 </html>

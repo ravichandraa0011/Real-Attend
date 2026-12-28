@@ -5,7 +5,7 @@
 {% block content %}
   <div class="no-print" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:18px;">
     <a href="{% url 'roster_view' %}" class="btn btn-outline">&larr; Back to Roster</a>
-    <button type="button" class="btn btn-primary" onclick="window.print()">Print Official Notice</button>
+    <button type="button" class="btn btn-primary" data-print-page>Print Official Notice</button>
   </div>
 
   <article class="panel paper-sheet" style="max-width:860px; margin:0 auto;">

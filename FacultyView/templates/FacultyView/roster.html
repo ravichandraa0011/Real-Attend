@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load static %}
 
 {% block title %}Roster &amp; Courses — {{ institution_name }}{% endblock %}
 
@@ -48,19 +49,19 @@
   <section class="panel" style="margin-bottom:22px;">
     <div class="toolbar">
       <form method="GET" style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
-        <select name="branch" class="session-switcher" aria-label="Filter by branch" onchange="this.form.submit()">
+        <select name="branch" class="session-switcher" aria-label="Filter by branch" data-auto-submit>
           <option value="">All Branches</option>
           {% for b in branches %}
             <option value="{{ b.code }}" {% if branch_filter == b.code %}selected{% endif %}>{{ b.code }} — {{ b.name }}</option>
           {% endfor %}
         </select>
-        <select name="year" class="session-switcher" aria-label="Filter by year" onchange="this.form.submit()">
+        <select name="year" class="session-switcher" aria-label="Filter by year" data-auto-submit>
           <option value="">All Years</option>
           {% for y in years %}
             <option value="{{ y.year }}" {% if year_filter == y.year|stringformat:"s" %}selected{% endif %}>{{ y }}</option>
           {% endfor %}
         </select>
-        <select name="section" class="session-switcher" aria-label="Filter by section" onchange="this.form.submit()">
+        <select name="section" class="session-switcher" aria-label="Filter by section" data-auto-submit>
           <option value="">All Sections</option>
           {% for s in sections %}
             <option value="{{ s.section }}" {% if section_filter == s.section %}selected{% endif %}>Section {{ s.section }}</option>
@@ -134,7 +135,7 @@
                   data-year="{{ row.student.s_year_id }}"
                   data-section="{{ row.student.s_section_id }}"
                 >Edit</button>
-                <form method="POST" style="display:inline;" onsubmit="return confirm('Remove {{ row.student.s_roll }}?');">
+                <form method="POST" style="display:inline;" data-confirm-submit="Remove {{ row.student.s_roll }}?">
                   {% csrf_token %}
                   <input type="hidden" name="action" value="delete_student" />
                   <input type="hidden" name="s_roll" value="{{ row.student.s_roll }}" />
@@ -176,7 +177,7 @@
               <td>{{ c.branch.code }} &bull; Year {{ c.year.year }}{{ c.section.section }}</td>
               <td class="tabular">{{ c.credits }}</td>
               <td style="text-align:right;">
-                <form method="POST" style="display:inline;" onsubmit="return confirm('Delete course {{ c.code }} and all its sessions?');">
+                <form method="POST" style="display:inline;" data-confirm-submit="Delete course {{ c.code }} and all its sessions?">
                   {% csrf_token %}
                   <input type="hidden" name="action" value="delete_course" />
                   <input type="hidden" name="course_id" value="{{ c.id }}" />
@@ -393,56 +394,5 @@
 {% endblock %}
 
 {% block extra_js %}
-<script>
-  document.getElementById("openImportModal")?.addEventListener("click", () => document.getElementById("importModal").classList.add("open"));
-  document.getElementById("openStudentModal")?.addEventListener("click", () => document.getElementById("studentModal").classList.add("open"));
-  document.getElementById("openCourseModal")?.addEventListener("click", () => document.getElementById("courseModal").classList.add("open"));
-  document.querySelectorAll("[data-edit-student]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      document.getElementById("editRollLabel").textContent = btn.dataset.roll;
-      document.getElementById("editRollInput").value = btn.dataset.roll;
-      document.getElementById("editFname").value = btn.dataset.fname;
-      document.getElementById("editLname").value = btn.dataset.lname;
-      document.getElementById("editEmail").value = btn.dataset.email;
-      document.getElementById("editBranch").value = btn.dataset.branch;
-      document.getElementById("editYear").value = btn.dataset.year;
-      document.getElementById("editSection").value = btn.dataset.section;
-      document.getElementById("editStudentModal").classList.add("open");
-    });
-  });
-  document.querySelectorAll("[data-close]").forEach((btn) => {
-    btn.addEventListener("click", () => document.getElementById(btn.dataset.close).classList.remove("open"));
-  });
-  document.querySelectorAll(".modal-backdrop:not(#cmdPaletteModal)").forEach((m) => {
-    m.addEventListener("click", (e) => { if (e.target === m) m.classList.remove("open"); });
-  });
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") {
-      document.querySelectorAll(".modal-backdrop.open:not(#cmdPaletteModal)").forEach((m) => m.classList.remove("open"));
-    }
-  });
-  document.getElementById("studentSearch")?.addEventListener("input", (e) => {
-    const q = e.target.value.trim().toLowerCase();
-    let shown = 0;
-    document.querySelectorAll("#studentsTable tbody tr[data-search]").forEach((tr) => {
-      const ok = tr.dataset.search.includes(q);
-      tr.style.display = ok ? "" : "none";
-      if (ok) shown++;
-    });
-    let emptyRow = document.getElementById("rosterNoMatchRow");
-    if (!shown && q) {
-      if (!emptyRow) {
-        emptyRow = document.createElement("tr");
-        emptyRow.id = "rosterNoMatchRow";
-        emptyRow.innerHTML = `<td colspan="6" style="text-align:center; padding:32px; color:var(--su-muted);">No students match "${q.replace(/</g,"&lt;")}".</td>`;
-        document.querySelector("#studentsTable tbody").appendChild(emptyRow);
-      } else {
-        emptyRow.querySelector("td").textContent = `No students match "${q}".`;
-        emptyRow.style.display = "";
-      }
-    } else if (emptyRow) {
-      emptyRow.style.display = "none";
-    }
-  });
-</script>
+<script src="{% static 'FacultyView/js/roster.js' %}?v=1.0" defer></script>
 {% endblock %}
