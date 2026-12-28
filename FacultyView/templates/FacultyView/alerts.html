@@ -65,9 +65,13 @@
                 </div>
               </td>
               <td>
-                <span class="badge {% if a.tier == 'critical' %}badge-flagged{% else %}badge-late{% endif %}">
-                  {{ a.percentage }}%
-                </span>
+                {% with pct_lbl=a.percentage|stringformat:"s"|add:"%" %}
+                  {% if a.tier == 'critical' %}
+                    {% include "includes/status_badge.html" with status="critical" label=pct_lbl %}
+                  {% else %}
+                    {% include "includes/status_badge.html" with status="warning" label=pct_lbl %}
+                  {% endif %}
+                {% endwith %}
                 {% if a.streak >= 3 %}
                   <div class="student-meta" style="color:var(--su-danger); font-weight:700;">{{ a.streak }} streak</div>
                 {% endif %}

@@ -73,11 +73,11 @@
               <td style="max-width:260px;">{{ lr.reason }}</td>
               <td>
                 {% if lr.status == "approved" %}
-                  <span class="badge badge-present">Approved</span>
+                  {% include "includes/status_badge.html" with status="approved" label="Approved" %}
                 {% elif lr.status == "rejected" %}
-                  <span class="badge badge-flagged">Rejected</span>
+                  {% include "includes/status_badge.html" with status="rejected" label="Rejected" %}
                 {% else %}
-                  <span class="badge badge-late">Pending</span>
+                  {% include "includes/status_badge.html" with status="pending" label="Pending" %}
                 {% endif %}
                 {% if lr.reviewed_by %}
                   <div class="student-meta">by {{ lr.reviewed_by }}</div>

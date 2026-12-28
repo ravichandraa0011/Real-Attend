@@ -58,9 +58,9 @@
                 <td style="font-weight:600; padding:10px 14px;">{{ chk.name }}</td>
                 <td style="padding:10px 14px;">
                   {% if chk.ok %}
-                    <span class="badge badge-present">PASS</span>
+                    {% include "includes/status_badge.html" with status="pass" label="PASS" %}
                   {% else %}
-                    <span class="badge badge-late">DEV</span>
+                    {% include "includes/status_badge.html" with status="dev" label="DEV" %}
                   {% endif %}
                 </td>
                 <td class="mono student-meta" style="padding:10px 14px;">{{ chk.detail }}</td>

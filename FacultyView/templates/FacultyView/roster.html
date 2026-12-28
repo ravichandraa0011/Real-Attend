@@ -107,9 +107,9 @@
                       <span class="tabular" style="font-weight:700; color:var(--su-ink);">{{ row.percentage }}%</span>
                       <span class="student-meta">({{ row.attended }}/{{ row.total_classes }})</span>
                       {% if row.is_shortage %}
-                        <span class="badge badge-flagged">Shortage</span>
+                        {% include "includes/status_badge.html" with status="shortage" label="Below 75%" %}
                       {% else %}
-                        <span class="badge badge-present">Good</span>
+                        {% include "includes/status_badge.html" with status="good" label="Eligible" %}
                       {% endif %}
                     </div>
                     <div class="progress-track" style="height:5px; margin-top:5px;">

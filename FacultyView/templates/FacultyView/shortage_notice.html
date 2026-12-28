@@ -65,9 +65,9 @@
                 {% if row.held == 0 %}
                   —
                 {% elif row.is_shortage %}
-                  <span class="badge badge-flagged">Attend next {{ row.classes_needed }}</span>
+                  {% with cn=row.classes_needed|stringformat:"s" %}{% include "includes/status_badge.html" with status="shortage" label="Attend +"|add:cn %}{% endwith %}
                 {% else %}
-                  <span class="badge badge-present">Buffer: {{ row.safe_to_miss }} class{{ row.safe_to_miss|pluralize:"es" }}</span>
+                  {% with bf=row.safe_to_miss|stringformat:"s" %}{% include "includes/status_badge.html" with status="good" label="Buffer: "|add:bf %}{% endwith %}
                 {% endif %}
               </td>
             </tr>

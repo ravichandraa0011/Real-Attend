@@ -96,9 +96,9 @@
               <td class="mono student-meta">{{ row.session.started_at|date:"d M Y, H:i" }}</td>
               <td>
                 {% if row.session.is_active %}
-                  <span class="badge badge-present">Live</span>
+                  {% include "includes/status_badge.html" with status="live" label="Live" %}
                 {% else %}
-                  <span class="badge badge-absent">Closed</span>
+                  {% include "includes/status_badge.html" with status="absent" label="Closed" %}
                 {% endif %}
               </td>
               <td>
@@ -109,7 +109,7 @@
               </td>
               <td>
                 {% if row.flagged > 0 %}
-                  <span class="badge badge-flagged">{{ row.flagged }} alert{{ row.flagged|pluralize }}</span>
+                  {% with fcnt=row.flagged|stringformat:"s" %}{% include "includes/status_badge.html" with status="flagged" label=fcnt|add:" alert" %}{% endwith %}
                 {% else %}
                   <span class="student-meta">Clean</span>
                 {% endif %}

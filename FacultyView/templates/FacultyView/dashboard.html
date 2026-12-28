@@ -457,18 +457,30 @@
     }
 
     tbody.innerHTML = filtered.map((row) => {
-      let statusBadge = `<span class="badge-quiet badge-q-absent">Absent</span>`;
+      function statusBadgeHtml(kind, text, titleAttr = "") {
+        const icons = {
+          present: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 8.5l3.2 3.2L13 4.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+          late: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 4.8V8l2.2 1.4" stroke-linecap="round"/></svg>`,
+          flagged: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M8 2.2L14 13H2L8 2.2z" stroke-linejoin="round"/><path d="M8 6.5v3M8 11.2h.01" stroke-linecap="round"/></svg>`,
+          excused: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2.5" y="3" width="11" height="10.5" rx="1.8"/><path d="M5.5 1.8v2.4M10.5 1.8v2.4M2.5 6.5h11" stroke-linecap="round"/></svg>`,
+          neutral: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="8" cy="8" r="5.5"/></svg>`,
+        };
+        const t = titleAttr ? ` title="${escapeHtml(titleAttr)}"` : "";
+        return `<span class="status-badge sb-${kind}"${t}>${icons[kind] || icons.neutral}<span>${escapeHtml(text)}</span></span>`;
+      }
+
+      let statusBadge = statusBadgeHtml("neutral", "Absent");
       if (row.status === "pending") {
-        statusBadge = `<span class="badge-quiet badge-q-late"><span class="b-dot"></span>Pending</span>`;
+        statusBadge = statusBadgeHtml("late", "Pending");
       } else if (row.present) {
         statusBadge = row.status === "late"
-          ? `<span class="badge-quiet badge-q-late"><span class="b-dot"></span>Late</span>`
+          ? statusBadgeHtml("late", "Late")
           : row.status === "excused"
-            ? `<span class="badge-quiet badge-q-method"><span class="b-dot"></span>OD/Leave</span>`
-            : `<span class="badge-quiet badge-q-present"><span class="b-dot"></span>Present</span>`;
+            ? statusBadgeHtml("excused", "OD/Leave")
+            : statusBadgeHtml("present", "Present");
       }
       if (row.is_flagged) {
-        statusBadge += ` <span class="badge badge-flagged" title="${escapeHtml(row.flag_reason)}">Proxy Alert</span>`;
+        statusBadge += ` ` + statusBadgeHtml("flagged", "Needs Review", row.flag_reason);
       }
 
       const methodBadge = row.method
@@ -604,9 +616,12 @@
       lastQrToken = state.qr_token;
       const qrImg = document.getElementById("qrImage");
       if (qrImg) {
-        qrImg.classList.add("refreshing");
-        qrImg.src = `/api/sessions/${state.session_id}/qr/?t=${encodeURIComponent(state.qr_token)}`;
-        qrImg.onload = () => qrImg.classList.remove("refreshing");
+        const nextSrc = `/api/sessions/${state.session_id}/qr/?t=${encodeURIComponent(state.qr_token)}`;
+        const preload = new Image();
+        preload.onload = () => {
+          if (lastQrToken === state.qr_token) qrImg.src = nextSrc;
+        };
+        preload.src = nextSrc;
       }
     }
 

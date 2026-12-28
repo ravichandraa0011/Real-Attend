@@ -12,6 +12,8 @@
   --su-gold: #C8962E;
   --su-gold-bright: #DFA839;
   --su-gold-soft: #FBF4E4;
+  --su-gold-ink: #071A33; /* >= 7.8:1 ink placed on top of gold fills */
+  --su-gold-text: #8A6212; /* 5.47:1 AA text-safe gold on #FFFFFF */
 
   /* Neutral Surfaces */
   --su-canvas: #F5F7FB;
@@ -2411,6 +2413,270 @@ body.topnav-shell .data-table tbody tr {
 /* View-mode crossfade (History Trend / Bars) */
 .chart-fade {
   transition: opacity 200ms var(--m3-default-effects);
+}
+
+/* Phase 2 — High-contrast Gold Button, PIN Label & Toggle Fixes */
+.btn-gold {
+  background: var(--su-gold-bright) !important;
+  color: var(--su-gold-ink) !important;
+  border-color: var(--su-gold) !important;
+  font-weight: 700;
+}
+.btn-gold:hover:not(:disabled) {
+  background: #E8B64C !important;
+}
+.pin-label { color: #5C4008; }
+.pin-sub { color: #6E4D0D; }
+[data-theme="dark"] .pin-label { color: #FDE68A; }
+[data-theme="dark"] .pin-sub { color: #FCD34D; }
+.toggle-btn.is-present {
+  background: #0A664F !important;
+  border-color: #0A664F !important;
+  color: #FFFFFF !important;
+}
+[data-theme="dark"] .toggle-btn.is-present {
+  background: #0D7A5F !important;
+  border-color: #34D399 !important;
+  color: #FFFFFF !important;
+}
+
+/* Unified Accessible Status Badge (Color + Icon + Text Label) */
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3.5px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+.status-badge svg {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+}
+.sb-present { background: var(--su-success-bg); color: var(--su-success); border-color: var(--su-success-border); }
+.sb-late { background: var(--su-warning-bg); color: var(--su-warning); border-color: var(--su-warning-border); }
+.sb-flagged { background: var(--su-danger-bg); color: var(--su-danger); border-color: var(--su-danger-border); }
+.sb-excused { background: var(--su-info-bg); color: var(--su-info); border-color: rgba(59, 130, 246, 0.35); }
+.sb-neutral { background: var(--su-surface-subtle); color: var(--su-muted); border-color: var(--su-border-strong); }
+
+/* Anonymous Live Room Grid ("The Room Fills Up") */
+.room-grid-wrap {
+  width: 100%;
+}
+.room-grid-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  color: var(--su-muted);
+  margin-bottom: 8px;
+}
+.room-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(12px, 1fr));
+  gap: 4px;
+}
+.room-grid.projector-grid {
+  grid-template-columns: repeat(auto-fill, minmax(18px, 1fr));
+  gap: 6px;
+}
+.room-cell {
+  aspect-ratio: 1;
+  border-radius: 3px;
+  background: var(--su-surface-subtle);
+  border: 1px solid var(--su-border-strong);
+  transform: scale(1);
+  transition: background-color 220ms var(--m3-fast-effects), transform 220ms var(--ease-out), border-color 220ms var(--m3-fast-effects);
+}
+.room-cell[data-filled="true"] {
+  background: var(--su-success);
+  border-color: var(--su-success);
+}
+.room-cell.just-filled {
+  animation: cellFillPop 260ms var(--ease-out) both;
+}
+@keyframes cellFillPop {
+  from { transform: scale(0.84); opacity: 0.6; }
+  to { transform: scale(1); opacity: 1; }
+}
+
+/* Student Recovery Path Visualization */
+.recovery-track-wrap {
+  margin-top: 12px;
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  background: var(--su-surface-subtle);
+  border: 1px solid var(--su-border);
+}
+.recovery-track-bar {
+  position: relative;
+  height: 10px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.24);
+  overflow: visible;
+  margin: 10px 0 8px;
+}
+.recovery-track-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--su-success);
+  transform-origin: left center;
+  transition: transform 360ms var(--ease-out);
+}
+.recovery-track-fill.is-shortage { background: var(--su-danger); }
+.recovery-threshold {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  width: 2px;
+  background: var(--su-gold);
+  border-radius: 2px;
+}
+.recovery-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+.recovery-step {
+  min-width: 30px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+  background: var(--su-surface);
+  border: 1px dashed var(--su-gold);
+  color: var(--su-gold-text);
+}
+.recovery-step.more {
+  border-style: solid;
+  background: var(--su-gold-soft);
+}
+
+/* Faculty First-Run Onboarding Checklist */
+.checklist-card {
+  max-width: 680px;
+  margin: 16px auto;
+  padding: 28px;
+  text-align: left;
+}
+.checklist-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 18px;
+}
+.check-step {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  background: var(--su-surface-subtle);
+  border: 1px solid var(--su-border);
+}
+.check-step.is-current {
+  border-color: var(--su-gold);
+  background: var(--su-surface);
+}
+.check-step.is-done .check-title {
+  color: var(--su-muted);
+  text-decoration: line-through;
+}
+.check-step-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.check-icon {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid var(--su-border-strong);
+  color: var(--su-muted);
+  flex-shrink: 0;
+}
+.check-step.is-done .check-icon {
+  background: var(--su-success-bg);
+  border-color: var(--su-success);
+  color: var(--su-success);
+}
+
+/* Bulk Overflow Menu */
+.overflow-wrap { position: relative; display: inline-block; }
+.overflow-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  min-width: 210px;
+  padding: 6px;
+  border-radius: var(--radius-md);
+  background: var(--su-surface);
+  border: 1px solid var(--su-border-strong);
+  box-shadow: var(--shadow-lg);
+  z-index: 70;
+  transform-origin: top right;
+  opacity: 0;
+  transform: scale(0.96) translateY(-4px);
+  pointer-events: none;
+  transition: opacity 150ms var(--m3-fast-effects), transform 170ms var(--ease-out);
+}
+.overflow-menu.open {
+  opacity: 1;
+  transform: scale(1) translateY(0);
+  pointer-events: auto;
+}
+.overflow-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 11px;
+  border: none;
+  background: transparent;
+  border-radius: var(--radius-sm);
+  color: var(--su-ink);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.overflow-item:hover { background: var(--su-surface-subtle); }
+.overflow-item.danger { color: var(--su-danger); }
+
+/* Mobile Accessible 44x44px Tap Targets & Scrollable Table Focus */
+.table-scroll:focus-visible {
+  outline: 2px solid var(--su-gold);
+  outline-offset: -2px;
+}
+@media (max-width: 680px), (pointer: coarse) {
+  .btn, .toggle-btn, .filter-pill, .unav-icon-btn, .unav-search-btn, .unav-mobile-btn, .overflow-item {
+    min-height: 44px;
+  }
+  .unav-icon-btn, .unav-mobile-btn, .unav-user-btn, .unav-avatar {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+/* Remove decorative blur/opacity crossfade on QR swap */
+#qrImage.refreshing {
+  filter: none !important;
+  opacity: 1 !important;
 }
 
 /* KPI Icon Badges (Preserved from V2 cleanup) */

@@ -118,9 +118,17 @@
                 <td class="student-meta" style="white-space:nowrap;">{{ b.cohort }}</td>
                 <td class="mono">{{ b.sessions }}</td>
                 <td>
-                  <span class="badge {% if b.pct >= 85 %}badge-present{% elif b.pct >= 75 %}badge-method{% elif b.pct >= 65 %}badge-late{% else %}badge-flagged{% endif %}">
-                    {{ b.pct }}%
-                  </span>
+                  {% with bp=b.pct|stringformat:"s"|add:"%" %}
+                    {% if b.pct >= 85 %}
+                      {% include "includes/status_badge.html" with status="good" label=bp %}
+                    {% elif b.pct >= 75 %}
+                      {% include "includes/status_badge.html" with status="watch" label=bp %}
+                    {% elif b.pct >= 65 %}
+                      {% include "includes/status_badge.html" with status="warning" label=bp %}
+                    {% else %}
+                      {% include "includes/status_badge.html" with status="critical" label=bp %}
+                    {% endif %}
+                  {% endwith %}
                 </td>
               </tr>
             {% empty %}

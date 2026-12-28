@@ -1,0 +1,26 @@
+{% if status == "present" or status == "approved" or status == "good" or status == "live" or status == "pass" %}
+  <span class="status-badge sb-present">
+    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 8.5l3.2 3.2L13 4.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <span>{{ label }}</span>
+  </span>
+{% elif status == "late" or status == "pending" or status == "dev" or status == "warning" %}
+  <span class="status-badge sb-late">
+    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 4.8V8l2.2 1.4" stroke-linecap="round"/></svg>
+    <span>{{ label }}</span>
+  </span>
+{% elif status == "flagged" or status == "rejected" or status == "shortage" or status == "critical" %}
+  <span class="status-badge sb-flagged">
+    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M8 2.2L14 13H2L8 2.2z" stroke-linejoin="round"/><path d="M8 6.5v3M8 11.2h.01" stroke-linecap="round"/></svg>
+    <span>{{ label }}</span>
+  </span>
+{% elif status == "excused" or status == "info" or status == "watch" %}
+  <span class="status-badge sb-excused">
+    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2.5" y="3" width="11" height="10.5" rx="1.8"/><path d="M5.5 1.8v2.4M10.5 1.8v2.4M2.5 6.5h11" stroke-linecap="round"/></svg>
+    <span>{{ label }}</span>
+  </span>
+{% else %}
+  <span class="status-badge sb-neutral">
+    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="8" cy="8" r="5.5"/></svg>
+    <span>{{ label }}</span>
+  </span>
+{% endif %}
