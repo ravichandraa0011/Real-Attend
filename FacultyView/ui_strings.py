@@ -17,7 +17,7 @@ UI_STRINGS = {
         "This QR code has refreshed. Ask your faculty to show the newest QR "
         "and scan it again."
     ),
-    "session_closed_title": "Attendance is closed",
+    "session_closed_title": "Session has ended",
     "session_closed_message": (
         "Attendance for {course_code} — {course_name} has ended. "
         "Speak with {faculty_name} if you need to be added."
@@ -40,17 +40,17 @@ UI_STRINGS = {
     ),
     "roll_missing": "Select your name and USN from the list before submitting.",
     "not_enrolled": (
-        "Your USN is not on the roster for this class. Ask your faculty to check your section."
+        "Your USN is not enrolled in this course section. Ask your faculty to check your roster."
     ),
     "device_already_used": (
-        "This phone was already used to mark attendance for this class. "
+        "This device has already been used to mark attendance for this class. "
         "Ask your faculty for help if you are sharing a device."
     ),
     "gps_missing_config": (
-        "Classroom location is not set up yet. Ask your faculty to mark you present."
+        "Classroom coordinates are not configured yet. Ask your faculty to mark you present."
     ),
     "gps_low_accuracy": (
-        "Your phone's location signal is too weak (±{accuracy} m). "
+        "GPS accuracy too low (±{accuracy} m). "
         "Move near a window or open area, then tap Retry Location."
     ),
     "gps_outside_room": (

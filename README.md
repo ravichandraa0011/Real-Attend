@@ -461,6 +461,28 @@ Includes **35 automated security, integrity, retention, and DevOps tests** cover
 
 ---
 
+## UI/UX & Accessibility Audit Summary (Before vs After)
+
+Measured with Playwright + `axe-core` v4.10.2 across `375px` & `1440px` viewports in both light and dark themes (`tests/e2e_playwright.py`):
+
+| Check | Before (Phase 0) | After (Phase 6) |
+| --- | --- | --- |
+| `axe-core` critical violations | 3 (`audit` select label, `dashboard`/`history` `tablist`) | **0** |
+| `axe-core` serious violations | Multiple (`aria-dialog-name`, `nested-interactive`, `scrollable-region-focusable`, contrast) | **0** |
+| Horizontal overflow at `375px` | `projector` `+167px`, `history` `+153px`, `roster` `+301px` | **0 px** across all routes |
+| Mobile `< 44×44px` tap targets | Multiple (`checkin` radios, `login` password toggle, nav buttons) | **>= 44px** on touch/mobile controls |
+| Light-mode gold text contrast | `#C8962E` (`2.67:1` — fail AA) | `#8A6212` (`5.47:1` — pass AA) |
+| Projector QR rotation swap | Blur/opacity `.refreshing` crossfade (`complete=False` mid-swap) | Preload via `new Image()`, swap strictly on `onload` (9/9 frames `opacity: 1`, `filter: none`) |
+| Classroom privacy & feedback | Named check-in chips on projector | Anonymous **"The Room Fills Up"** grid + student **Recovery Path** + 4-step **First-Run Checklist** |
+| Inline `<script>` / `on*=` handlers | 16 inline `<script>` blocks, 9 inline `on*=` attributes | **0** (all externalized; **0** CSP violations under `script-src 'self'`) |
+| Web font loading | External Google Fonts CDN | Self-hosted Latin variable `.woff2` (`58 KB`, `font-display: swap`) |
+| Print registers (`/report/`, `/notice/`) | Generic print styles | True `@page { size: A4; margin: 14mm; }` verified via Chrome PDF export |
+| Keyboard-only E2E flows | Untested | Student check-in → `/receipt/` & Leave/OD → `LV-` ref ID **both pass** |
+
+Screenshots & raw results: `docs/ui-audit/before/`, `docs/ui-audit/after/`, and `docs/ui-audit/after/phase6_results.json`.
+
+---
+
 ## Maintainer
 
 Built and maintained for **Sharnbasva University, Kalaburagi, Karnataka**.

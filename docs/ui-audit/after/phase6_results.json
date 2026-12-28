@@ -1,0 +1,17 @@
+{
+  "base_url": "http://127.0.0.1:8092",
+  "screenshots": 68,
+  "axe_violations": [],
+  "csp_script_violations": [],
+  "overflow_issues": [],
+  "projector_rotation": {
+    "frames_checked": 9,
+    "passed": true
+  },
+  "keyboard_e2e": {
+    "checkin_tested": true,
+    "leave_tested": true,
+    "checkin_url": "http://127.0.0.1:8092/receipt/13af8648-dce5-41e5-bb12-027741cec464/"
+  },
+  "pdf_print_ok": true
+}

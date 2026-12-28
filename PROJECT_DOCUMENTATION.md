@@ -90,9 +90,9 @@ Traditional classroom attendance systems suffer from five critical real-world fa
 ### Student Experience
 - **Mobile-First QR Check-In (`/checkin/<token>/`)**: Unmarked students sorted first (`X left • Y in`), instant USN/name search, tap-to-select radio cards, 4-digit PIN entry, automatic GPS capture when geofencing is enabled, and dual-layer device fingerprinting.
 - **In-Browser Camera QR Scanner (`/scan/`)**: Native `BarcodeDetector` live camera scanner with gold reticle and manual URL paste fallback.
-- **Verified UUID Digital Receipt (`/receipt/<uuid>/`)**: Non-enumerable confirmation receipt showing student name, USN, course, room, status, timestamp, and short reference ID (`SU-XXXXXXXX`).
-- **Self-Service Attendance Lookup (`/my-attendance/`)**: Lookup by USN (no password required) showing overall & subject-wise %, plus **exact classes needed to reach 75%** or **safe buffer count**.
-- **Leave / OD Request Portal (`/leave/`)**: Mobile-first student submission form linked optionally to a specific session.
+- **Verified UUID Digital Receipt (`/receipt/<uuid>/`)**: Non-enumerable confirmation receipt showing privacy-minimized fields only: `Course`, `Status`, `Recorded` timestamp, and short reference ID (`SU-XXXXXXXX`). (Student name, USN, and room are intentionally omitted to limit exposure if a receipt link is shared.)
+- **Self-Service Attendance Lookup (`/my-attendance/`)**: Authenticated student portal (redirecting anonymous visitors to `/student-login/`) showing overall & subject-wise %, plus a visual **Recovery Path** track with exact classes needed to reach 75% or safe buffer count.
+- **Leave / OD Request Portal (`/leave/`)**: Authenticated mobile-first student submission form with category descriptions, file upload progress bar, medical document enforcement, and confirmation reference ID (`LV-XXXXXXXX`).
 - **Installable PWA**: Works seamlessly from the home screen on Android, iOS, and Desktop.
 
 ---
@@ -409,15 +409,19 @@ Implemented in `FacultyView/utils.py` (`attendance_recovery_plan`), where $A$ = 
 | `/roster/` | Faculty | Student/course CRUD, CSV import, section filter |
 | `/roster/sample-csv/` | Faculty | Download CSV import template |
 | `/roster/export-shortage/` | Faculty | Export `<75%` shortage CSV |
+| `/analytics/` | Faculty | Retention analytics, risk segmentation, heatmap & advising log |
+| `/alerts/` | Faculty | Automated shortage outreach queue with confirmation modal |
+| `/system/` | Faculty | Live runtime telemetry, security posture & Linux stack diagnostics |
 | `/leaves/` | Faculty | Leave / OD approval queue |
 | `/audit/` | Faculty | Immutable institutional audit log |
-| `/students/<USN>/notice/` | Faculty | Printable shortage notice / eligibility letter |
-| `/sessions/<uuid:session_id>/report/` | Faculty | Printable official attendance register |
-| `/checkin/<token>/` | Public | Mobile QR check-in page |
-| `/receipt/<uuid:receipt_code>/` | Public | Verified UUID attendance receipt |
-| `/my-attendance/` | Public | Student self-lookup + recovery calculator |
-| `/scan/` | Public | In-browser camera QR scanner |
-| `/leave/` | Public | Student Leave / OD submission form |
+| `/students/<USN>/notice/` | Faculty | Printable A4 shortage notice / eligibility letter |
+| `/sessions/<uuid:session_id>/report/` | Faculty | Printable A4 official attendance register |
+| `/student-login/` | Public | Student sign-in portal |
+| `/checkin/<token>/` | Public | Mobile QR check-in page (PIN + optional GPS) |
+| `/receipt/<uuid:receipt_code>/` | Public | Privacy-minimized UUID attendance receipt (`Course`, `Status`, `Recorded`, `Receipt Ref`) |
+| `/my-attendance/` | Student / Faculty | Authenticated self-lookup + Recovery Path visualization |
+| `/scan/` | Public | In-browser camera QR scanner (same-origin `/checkin/` guard) |
+| `/leave/` | Student / Faculty | Authenticated Leave / OD submission form with progress & reference ID |
 | `/manifest.webmanifest` | Public | PWA web app manifest |
 | `/sw.js` | Public | PWA service worker |
 | `/admin/` | Staff | Branded Django administration |
