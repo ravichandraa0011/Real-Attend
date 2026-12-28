@@ -90,6 +90,7 @@ def student_checkin(request, token: str):
     ]
     remaining_count = len(all_students) - len(marked_rolls)
     error = ""
+    lockout_seconds = 0
     cookie_val, is_new_cookie = get_or_issue_device_cookie(request)
     ip_addr = get_client_ip(request)
 
@@ -101,14 +102,16 @@ def student_checkin(request, token: str):
         lock_id = roll or ip_addr
         locked, lockout_sec = is_pin_locked(session.id, lock_id)
         if locked:
-            error = f"Too many incorrect PIN attempts. Please wait {lockout_sec} seconds before trying again."
+            lockout_seconds = max(1, int(lockout_sec or 1))
+            error = f"Too many incorrect PIN attempts. Please wait {lockout_seconds} seconds before trying again."
         elif not roll:
             error = "Please select your name and USN from the list."
         elif session.require_pin and entered_pin != session.pin_code:
             attempts = record_pin_failure(session.id, lock_id)
             remaining = max(0, getattr(settings, "PIN_MAX_ATTEMPTS", 5) - attempts)
             if remaining == 0:
-                error = f"Maximum PIN attempts reached. Check-in is temporarily locked for {lockout_sec or getattr(settings, 'PIN_LOCKOUT_SECONDS', 300)} seconds."
+                lockout_seconds = max(1, int(lockout_sec or getattr(settings, "PIN_LOCKOUT_SECONDS", 300)))
+                error = f"Maximum PIN attempts reached. Check-in is temporarily locked for {lockout_seconds} seconds."
             else:
                 error = f"Incorrect classroom PIN. {remaining} attempt(s) remaining before temporary lockout."
         else:
@@ -259,6 +262,8 @@ def student_checkin(request, token: str):
             "marked_count": len(marked_rolls),
             "remaining_count": remaining_count,
             "error": error,
+            "lockout_seconds": lockout_seconds,
+            "gps_max_accuracy_m": getattr(settings, "GPS_MAX_ACCURACY_M", 50),
             "token": token,
         },
     )
@@ -341,6 +346,7 @@ def my_attendance(request):
         if not student:
             error = "Your account is not linked to an active student profile."
 
+    threshold = settings.ATTENDANCE_MIN_THRESHOLD
     if student:
         courses = Course.objects.filter(
             branch=student.s_branch,
@@ -355,15 +361,28 @@ def my_attendance(request):
             if not c.excused_counts_as_present:
                 rec_qs = rec_qs.exclude(status=AttendanceRecord.STATUS_EXCUSED)
             attended = rec_qs.count()
-            plan = attendance_recovery_plan(attended, held, settings.ATTENDANCE_MIN_THRESHOLD)
+            plan = attendance_recovery_plan(attended, held, threshold)
             total_held += held
             total_attended += attended
-            subject_rows.append({"course": c, "held": held, "attended": attended, **plan})
-        overall = attendance_recovery_plan(total_attended, total_held, settings.ATTENDANCE_MIN_THRESHOLD)
+            step_count = min(12, plan["classes_needed"])
+            subject_rows.append({
+                "course": c,
+                "held": held,
+                "attended": attended,
+                "recovery_steps": list(range(1, step_count + 1)),
+                "recovery_overflow": max(0, plan["classes_needed"] - step_count),
+                **plan,
+            })
+        overall = attendance_recovery_plan(total_attended, total_held, threshold)
         overall_pct = overall["percentage"]
         overall_plan = overall
+        overall_step_count = min(12, overall["classes_needed"])
+        overall_steps = list(range(1, overall_step_count + 1))
+        overall_overflow = max(0, overall["classes_needed"] - overall_step_count)
     else:
         overall_plan = {"percentage": 0.0, "is_shortage": False, "classes_needed": 0, "safe_to_miss": 0}
+        overall_steps = []
+        overall_overflow = 0
 
     return render(
         request,
@@ -376,6 +395,8 @@ def my_attendance(request):
             "total_attended": total_attended,
             "overall_pct": overall_pct,
             "overall_plan": overall_plan,
+            "overall_steps": overall_steps,
+            "overall_overflow": overall_overflow,
             "error": error,
         },
     )

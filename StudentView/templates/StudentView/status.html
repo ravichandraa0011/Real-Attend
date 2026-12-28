@@ -77,7 +77,7 @@
     </style>
   </head>
   <body>
-    <div class="box">
+    <main class="box">
       <div class="icon {% if status_type == 'error' %}error{% elif status_type == 'success' %}success{% endif %}">
         {% if status_type == 'success' %}
           <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8"><path d="M20 6L9 17l-5-5"/></svg>
@@ -92,6 +92,6 @@
         <a href="{% url 'my_attendance' %}" class="cta cta-ghost">My Attendance</a>
       </div>
       <div class="foot">{{ institution_name }}, {{ institution_location }}</div>
-    </div>
+    </main>
   </body>
 </html>

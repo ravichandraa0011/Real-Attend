@@ -57,8 +57,8 @@
       .pw-wrap input { margin-bottom: 0; padding-right: 42px; }
       input:focus-visible { outline: none; border-color: #DFA839; box-shadow: 0 0 0 3px rgba(223, 168, 57, 0.25); }
       .pw-btn {
-        position: absolute; right: 5px; top: 50%; transform: translateY(-50%);
-        width: 32px; height: 32px; border: none; background: transparent; color: var(--muted);
+        position: absolute; right: 0; top: 50%; transform: translateY(-50%);
+        width: 44px; height: 44px; border: none; background: transparent; color: var(--muted);
         border-radius: 8px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
       }
       .pw-btn:hover { background: rgba(148, 163, 184, 0.16); color: var(--ink); }
@@ -76,6 +76,7 @@
     </style>
   </head>
   <body>
+    <main>
     <article class="card">
       <div class="top">
         <h1>{{ institution_name }}</h1>
@@ -100,6 +101,7 @@
         <div class="alt">Faculty member? <a href="{% url 'login' %}">Faculty Login &rarr;</a></div>
       </div>
     </article>
+    </main>
     <script>
       const p = document.getElementById("p");
       const caps = document.getElementById("caps");

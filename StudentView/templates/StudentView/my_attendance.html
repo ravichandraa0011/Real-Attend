@@ -220,6 +220,70 @@
       }
       .pill-ok { background: var(--ok-bg); color: var(--ok); }
       .pill-low { background: var(--low-bg); color: var(--low); }
+      .recovery-track-wrap {
+        margin-top: 14px;
+        padding: 12px 14px;
+        border-radius: 12px;
+        background: var(--subtle);
+        border: 1px solid var(--border);
+      }
+      .recovery-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+        font-size: 12px;
+        color: var(--muted);
+        flex-wrap: wrap;
+      }
+      .recovery-head strong { color: var(--ink); }
+      .recovery-track-bar {
+        position: relative;
+        height: 10px;
+        border-radius: 999px;
+        background: rgba(148, 163, 184, 0.24);
+        margin: 10px 0 8px;
+      }
+      .recovery-track-fill {
+        height: 100%;
+        border-radius: 999px;
+        background: var(--ok);
+        transition: width 420ms cubic-bezier(0.23, 1, 0.32, 1);
+      }
+      .recovery-track-fill.is-shortage { background: var(--low); }
+      .recovery-threshold {
+        position: absolute;
+        top: -4px;
+        bottom: -4px;
+        width: 2px;
+        background: var(--gold);
+        border-radius: 2px;
+      }
+      .recovery-steps {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 5px;
+        margin-top: 8px;
+      }
+      .recovery-step {
+        min-width: 28px;
+        height: 26px;
+        padding: 0 7px;
+        border-radius: 7px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-family: "JetBrains Mono", monospace;
+        font-size: 11px;
+        font-weight: 700;
+        background: var(--surface);
+        border: 1px dashed var(--gold);
+        color: var(--ink);
+      }
+      .recovery-step.more {
+        border-style: solid;
+        background: rgba(200, 150, 46, 0.16);
+      }
       .foot { text-align: center; padding: 14px; font-size: 12px; color: var(--muted); }
     </style>
   </head>
@@ -307,7 +371,36 @@
             </div>
           </div>
 
-          <div class="course-list">
+          {% if total_held > 0 %}
+            <div class="recovery-track-wrap" role="region" aria-label="Attendance recovery path toward {{ attendance_min_threshold }}%">
+              <div class="recovery-head">
+                <strong>Recovery Path to {{ attendance_min_threshold }}%</strong>
+                <span style="font-family:'JetBrains Mono',monospace;">
+                  {% if overall_plan.is_shortage %}
+                    {{ overall_pct }}% &rarr; {{ attendance_min_threshold }}% (+{{ overall_plan.classes_needed }} class{{ overall_plan.classes_needed|pluralize:"es" }})
+                  {% else %}
+                    {{ overall_pct }}% ({{ overall_plan.safe_to_miss }} class buffer above {{ attendance_min_threshold }}%)
+                  {% endif %}
+                </span>
+              </div>
+              <div class="recovery-track-bar" aria-hidden="true">
+                <div class="recovery-track-fill {% if overall_plan.is_shortage %}is-shortage{% endif %}" style="width:{{ overall_pct }}%;"></div>
+                <span class="recovery-threshold" style="left:{{ attendance_min_threshold }}%;" title="{{ attendance_min_threshold }}% target"></span>
+              </div>
+              {% if overall_plan.is_shortage %}
+                <div class="recovery-steps" aria-label="Next classes needed to reach {{ attendance_min_threshold }}%">
+                  {% for step in overall_steps %}
+                    <span class="recovery-step" title="Class {{ step }} of {{ overall_plan.classes_needed }}">+{{ step }}</span>
+                  {% endfor %}
+                  {% if overall_overflow > 0 %}
+                    <span class="recovery-step more">+{{ overall_overflow }} more</span>
+                  {% endif %}
+                </div>
+              {% endif %}
+            </div>
+          {% endif %}
+
+          <div class="course-list" style="margin-top:16px;">
             {% for row in subject_rows %}
               <div class="course-item">
                 <div class="course-top">
@@ -326,9 +419,20 @@
                     {% endif %}
                   </div>
                 </div>
-                <div class="track">
-                  <div class="fill {% if row.held > 0 and row.is_shortage %}low{% endif %}" style="width: {{ row.percentage }}%;"></div>
+                <div class="recovery-track-bar" aria-hidden="true">
+                  <div class="recovery-track-fill {% if row.held > 0 and row.is_shortage %}is-shortage{% endif %}" style="width: {{ row.percentage }}%;"></div>
+                  <span class="recovery-threshold" style="left:{{ attendance_min_threshold }}%;"></span>
                 </div>
+                {% if row.held > 0 and row.is_shortage %}
+                  <div class="recovery-steps" aria-label="{{ row.course.code }} classes needed to reach {{ attendance_min_threshold }}%">
+                    {% for step in row.recovery_steps %}
+                      <span class="recovery-step">+{{ step }}</span>
+                    {% endfor %}
+                    {% if row.recovery_overflow > 0 %}
+                      <span class="recovery-step more">+{{ row.recovery_overflow }} more</span>
+                    {% endif %}
+                  </div>
+                {% endif %}
               </div>
             {% empty %}
               <div style="padding:24px; text-align:center; color:var(--muted); font-size:13.5px;">No enrolled courses yet.</div>
