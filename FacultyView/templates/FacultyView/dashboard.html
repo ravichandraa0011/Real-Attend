@@ -185,6 +185,15 @@
             </div>
           {% endif %}
 
+          <div class="room-grid-wrap" id="dashRoomGridWrap" style="width:100%; margin-top:12px; padding-top:12px; border-top:1px solid var(--su-border);" aria-live="polite">
+            <div class="room-grid-head">
+              <strong style="font-size:12px; color:var(--su-ink);">The Room Fills Up</strong>
+              <span class="mono" id="dashRoomCount" style="font-size:11.5px; font-weight:700; color:var(--su-navy);">{{ state.present_count }}/{{ state.total_eligible }}</span>
+            </div>
+            <div class="room-grid" id="dashRoomGrid" role="img" aria-label="{{ state.present_count }} of {{ state.total_eligible }} seats filled (anonymous)"></div>
+            <div style="font-size:11px; color:var(--su-muted); margin-top:6px;">Anonymous live headcount — no seat or student mapping stored.</div>
+          </div>
+
           <div class="url-copy-box">
             <span class="url-copy-text" id="checkinUrlText">{{ state.checkin_url }}</span>
             <button type="button" class="btn btn-outline btn-sm" id="copyUrlBtn">Copy</button>
@@ -213,10 +222,16 @@
           <div>
             <h2 class="panel-title">Live Class Roster</h2>
           </div>
-          <div style="display:flex; gap:6px; flex-wrap:wrap;">
-            <button type="button" class="btn btn-outline btn-sm" data-bulk="mark_all_present">Mark All Present</button>
-            <button type="button" class="btn btn-outline btn-sm" data-bulk="clear_flags" id="clearFlagsBtn">Clear Flags</button>
-            <button type="button" class="btn btn-danger-outline btn-sm" data-bulk="clear_all">Reset</button>
+          <div class="overflow-wrap">
+            <button type="button" class="btn btn-outline btn-sm" id="bulkMenuBtn" aria-haspopup="true" aria-expanded="false" aria-controls="bulkOverflowMenu">
+              Actions
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+            </button>
+            <div class="overflow-menu" id="bulkOverflowMenu" role="menu">
+              <button type="button" class="overflow-item" role="menuitem" data-bulk="mark_all_present">Mark All Present</button>
+              <button type="button" class="overflow-item" role="menuitem" data-bulk="clear_flags" id="clearFlagsBtn">Clear Needs-Review Flags</button>
+              <button type="button" class="overflow-item danger" role="menuitem" data-bulk="clear_all">Reset Session Marks</button>
+            </div>
           </div>
         </div>
 
@@ -226,15 +241,15 @@
             <input type="search" id="rosterSearch" placeholder="Search by USN or student name..." autocomplete="off" />
           </div>
 
-          <div class="filter-pills" role="tablist" aria-label="Filter roster">
-            <button type="button" class="filter-pill active" data-filter="all">All<span class="pill-count" id="countAll">{{ state.total_eligible }}</span></button>
-            <button type="button" class="filter-pill" data-filter="present">Present<span class="pill-count" id="countPresent">{{ state.present_count }}</span></button>
-            <button type="button" class="filter-pill" data-filter="absent">Absent<span class="pill-count" id="countAbsent">{{ state.absent_count }}</span></button>
-            <button type="button" class="filter-pill" data-filter="flagged">Flagged<span class="pill-count" id="countFlagged">{{ state.flagged_count }}</span></button>
+          <div class="filter-pills" role="group" aria-label="Filter roster">
+            <button type="button" class="filter-pill active" data-filter="all" aria-pressed="true">All<span class="pill-count" id="countAll">{{ state.total_eligible }}</span></button>
+            <button type="button" class="filter-pill" data-filter="present" aria-pressed="false">Present<span class="pill-count" id="countPresent">{{ state.present_count }}</span></button>
+            <button type="button" class="filter-pill" data-filter="absent" aria-pressed="false">Absent<span class="pill-count" id="countAbsent">{{ state.absent_count }}</span></button>
+            <button type="button" class="filter-pill" data-filter="flagged" aria-pressed="false">Flagged<span class="pill-count" id="countFlagged">{{ state.flagged_count }}</span></button>
           </div>
         </div>
 
-        <div class="table-scroll">
+        <div class="table-scroll" tabindex="0" role="region" aria-label="Live class roster">
           <table class="data-table">
             <thead>
               <tr>
@@ -252,14 +267,101 @@
       </section>
     </div>
   {% else %}
-    <div class="panel">
-      <div class="empty-state">
-        <h2>No attendance sessions yet</h2>
-        <p>Start your first classroom QR session to display a live rotating code and track student check-ins.</p>
-        <button type="button" class="btn btn-gold" id="openNewSessionModal">Start First Session</button>
+    <div class="panel checklist-card">
+      <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:16px; flex-wrap:wrap;">
+        <div>
+          <h1 style="margin:0; font-size:24px; letter-spacing:-0.025em; color:var(--su-ink);">Welcome to Real-Attend</h1>
+          <p style="margin:6px 0 0; font-size:14px; color:var(--su-muted);">Complete these four steps to launch your first live classroom session.</p>
+        </div>
+        <span class="tag-subtle mono">
+          {% if courses and total_students > 0 %}2 / 4 ready{% elif courses %}1 / 4 ready{% else %}0 / 4 ready{% endif %}
+        </span>
+      </div>
+
+      <div class="checklist-steps" role="list" aria-label="First-run setup checklist">
+        <div class="check-step {% if courses %}is-done{% else %}is-current{% endif %}" role="listitem">
+          <div class="check-step-left">
+            <span class="check-icon" aria-hidden="true">
+              {% if courses %}
+                <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 8.5l3.2 3.2L13 4.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              {% else %}1{% endif %}
+            </span>
+            <div>
+              <div class="check-title" style="font-weight:700; font-size:14px;">Create a course</div>
+              <div class="student-meta">Add your subject code, department, and section.</div>
+            </div>
+          </div>
+          {% if courses %}
+            <span class="student-meta mono">Done</span>
+          {% else %}
+            <a href="{% url 'roster_view' %}" class="btn btn-gold btn-sm">Add Course</a>
+          {% endif %}
+        </div>
+
+        <div class="check-step {% if total_students > 0 %}is-done{% elif courses %}is-current{% endif %}" role="listitem">
+          <div class="check-step-left">
+            <span class="check-icon" aria-hidden="true">
+              {% if total_students > 0 %}
+                <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 8.5l3.2 3.2L13 4.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              {% else %}2{% endif %}
+            </span>
+            <div>
+              <div class="check-title" style="font-weight:700; font-size:14px;">Import student roster</div>
+              <div class="student-meta">Upload a CSV or add students individually.</div>
+            </div>
+          </div>
+          {% if total_students > 0 %}
+            <span class="student-meta mono">{{ total_students }} enrolled</span>
+          {% else %}
+            <a href="{% url 'roster_view' %}" class="btn btn-outline btn-sm">Import Roster</a>
+          {% endif %}
+        </div>
+
+        <div class="check-step {% if courses and total_students > 0 %}is-current{% endif %}" role="listitem">
+          <div class="check-step-left">
+            <span class="check-icon" aria-hidden="true">3</span>
+            <div>
+              <div class="check-title" style="font-weight:700; font-size:14px;">Start an attendance session</div>
+              <div class="student-meta">Choose your course, room, and check-in rules.</div>
+            </div>
+          </div>
+          <button type="button" class="btn {% if courses and total_students > 0 %}btn-gold{% else %}btn-outline{% endif %} btn-sm" id="openNewSessionModal" {% if not courses %}disabled{% endif %}>Start Session</button>
+        </div>
+
+        <div class="check-step" role="listitem">
+          <div class="check-step-left">
+            <span class="check-icon" aria-hidden="true">4</span>
+            <div>
+              <div class="check-title" style="font-weight:700; font-size:14px;">Open Projector Mode</div>
+              <div class="student-meta">Display the full-screen QR and PIN on the classroom screen.</div>
+            </div>
+          </div>
+          <span class="student-meta">Unlocks next</span>
+        </div>
       </div>
     </div>
   {% endif %}
+
+  <!-- Bulk Action Confirmation Modal -->
+  <div class="modal-backdrop" id="bulkConfirmModal" role="dialog" aria-modal="true" aria-labelledby="bulkConfirmTitle">
+    <div class="modal-card" style="max-width:440px;">
+      <div class="modal-header">
+        <h2 id="bulkConfirmTitle">Confirm Bulk Action</h2>
+        <button type="button" class="btn btn-outline btn-icon" id="closeBulkConfirmModal" aria-label="Close modal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p id="bulkConfirmDesc" style="margin:0; font-size:14px; color:var(--su-ink-secondary);"></p>
+        <div class="field" id="bulkReasonWrap" style="display:none; margin-top:12px;">
+          <label for="bulkReasonInput">Reason (recorded in audit log)</label>
+          <input type="text" id="bulkReasonInput" placeholder="e.g., Verified students in person" />
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" id="cancelBulkConfirmModal">Cancel</button>
+        <button type="button" class="btn btn-primary" id="submitBulkConfirmModal">Confirm</button>
+      </div>
+    </div>
+  </div>
 
   <!-- New Session Modal -->
   <div class="modal-backdrop" id="newSessionModal" role="dialog" aria-modal="true" aria-labelledby="newSessionTitle">
@@ -391,6 +493,40 @@
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;");
+  }
+
+  function renderRoomGrid(presentCount, totalEligible) {
+    const grid = document.getElementById("dashRoomGrid");
+    const countEl = document.getElementById("dashRoomCount");
+    if (!grid) return;
+    const total = Math.max(0, Number(totalEligible) || 0);
+    const filled = Math.max(0, Math.min(total, Number(presentCount) || 0));
+    if (countEl) countEl.textContent = `${filled}/${total}`;
+    grid.setAttribute("aria-label", `${filled} of ${total} seats filled (anonymous)`);
+
+    const prevFilled = Number(grid.dataset.filledCount || -1);
+    const prevTotal = Number(grid.dataset.totalCount || -1);
+    if (prevTotal !== total) {
+      grid.innerHTML = Array.from({ length: total }, (_, i) =>
+        `<span class="room-cell" data-filled="${i < filled ? "true" : "false"}" aria-hidden="true"></span>`
+      ).join("");
+    } else {
+      const cells = grid.children;
+      for (let i = 0; i < cells.length; i++) {
+        const shouldFill = i < filled;
+        const wasFill = cells[i].getAttribute("data-filled") === "true";
+        if (shouldFill !== wasFill) {
+          cells[i].setAttribute("data-filled", shouldFill ? "true" : "false");
+          if (shouldFill && prevFilled >= 0 && !SU.reducedMotion()) {
+            cells[i].classList.remove("just-filled");
+            void cells[i].offsetWidth;
+            cells[i].classList.add("just-filled");
+          }
+        }
+      }
+    }
+    grid.dataset.filledCount = String(filled);
+    grid.dataset.totalCount = String(total);
   }
 
   function renderTimer() {
@@ -626,6 +762,7 @@
     }
 
     renderTimer();
+    renderRoomGrid(state.present_count, state.total_eligible);
     renderRoster();
   }
 
@@ -695,35 +832,140 @@
 
   document.querySelectorAll(".filter-pill").forEach((pill) => {
     pill.addEventListener("click", () => {
-      document.querySelectorAll(".filter-pill").forEach((p) => p.classList.remove("active"));
+      document.querySelectorAll(".filter-pill").forEach((p) => {
+        p.classList.remove("active");
+        p.setAttribute("aria-pressed", "false");
+      });
       pill.classList.add("active");
+      pill.setAttribute("aria-pressed", "true");
       activeFilter = pill.dataset.filter;
       renderRoster();
     });
   });
 
+  // Bulk overflow menu + confirmation modal + 10-second Undo toast
+  const bulkMenuBtn = document.getElementById("bulkMenuBtn");
+  const bulkOverflowMenu = document.getElementById("bulkOverflowMenu");
+  const bulkConfirmModal = document.getElementById("bulkConfirmModal");
+  const bulkConfirmTitle = document.getElementById("bulkConfirmTitle");
+  const bulkConfirmDesc = document.getElementById("bulkConfirmDesc");
+  const bulkReasonWrap = document.getElementById("bulkReasonWrap");
+  const bulkReasonInput = document.getElementById("bulkReasonInput");
+  const submitBulkBtn = document.getElementById("submitBulkConfirmModal");
+  let pendingBulkAction = null;
+
+  bulkMenuBtn?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const isOpen = bulkOverflowMenu?.classList.toggle("open");
+    bulkMenuBtn.setAttribute("aria-expanded", String(Boolean(isOpen)));
+  });
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest(".overflow-wrap")) {
+      bulkOverflowMenu?.classList.remove("open");
+      bulkMenuBtn?.setAttribute("aria-expanded", "false");
+    }
+  });
+
+  function closeBulkModal() {
+    bulkConfirmModal?.classList.remove("open");
+    pendingBulkAction = null;
+  }
+  document.getElementById("closeBulkConfirmModal")?.addEventListener("click", closeBulkModal);
+  document.getElementById("cancelBulkConfirmModal")?.addEventListener("click", closeBulkModal);
+  bulkConfirmModal?.addEventListener("click", (e) => { if (e.target === bulkConfirmModal) closeBulkModal(); });
+
+  const BULK_COPY = {
+    mark_all_present: {
+      title: "Mark All Present?",
+      desc: "This marks every enrolled student in this session as present.",
+      btn: "Mark All Present",
+      danger: false,
+      needsReason: false,
+    },
+    clear_flags: {
+      title: "Clear Needs-Review Flags?",
+      desc: "All pending review flags on this session will be resolved and recorded in the audit log.",
+      btn: "Clear Flags",
+      danger: false,
+      needsReason: true,
+    },
+    clear_all: {
+      title: "Reset Session Marks?",
+      desc: "This clears all attendance marks for this session. You will have 10 seconds to undo.",
+      btn: "Reset Marks",
+      danger: true,
+      needsReason: false,
+    },
+  };
+
   document.querySelectorAll("[data-bulk]").forEach((btn) => {
-    btn.addEventListener("click", async () => {
+    btn.addEventListener("click", () => {
       const action = btn.dataset.bulk;
-      let reason = "";
-      if (action === "clear_all" && !confirm("Reset all attendance marks for this session?")) return;
-      if (action === "clear_flags") {
-        reason = prompt("Enter reason for resolving proxy flags (recorded in audit log):") || "";
-        if (!reason.trim()) return;
-      }
-      const res = await fetch(`/api/sessions/${state.session_id}/bulk/`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "X-CSRFToken": SU.getCookie("csrftoken") },
-        body: JSON.stringify({ action, reason }),
-      });
-      const data = await res.json();
-      if (data.ok) {
-        applyState(data.state);
-        SU.toast("Roster updated.");
-      } else {
-        SU.toast(data.error || "Action failed.", "error");
-      }
+      const meta = BULK_COPY[action];
+      if (!meta) return;
+      bulkOverflowMenu?.classList.remove("open");
+      bulkMenuBtn?.setAttribute("aria-expanded", "false");
+      pendingBulkAction = action;
+      bulkConfirmTitle.textContent = meta.title;
+      bulkConfirmDesc.textContent = meta.desc;
+      submitBulkBtn.textContent = meta.btn;
+      submitBulkBtn.className = "btn " + (meta.danger ? "btn-danger-outline" : "btn-primary");
+      bulkReasonWrap.style.display = meta.needsReason ? "block" : "none";
+      bulkReasonInput.value = "";
+      bulkConfirmModal?.classList.add("open");
+      if (meta.needsReason) bulkReasonInput.focus();
+      else submitBulkBtn.focus();
     });
+  });
+
+  submitBulkBtn?.addEventListener("click", async () => {
+    const action = pendingBulkAction;
+    if (!action || !state) return;
+    const reason = bulkReasonInput.value.trim();
+    if (action === "clear_flags" && !reason) {
+      SU.toast("Please enter a reason to resolve flags.", "error");
+      bulkReasonInput.focus();
+      return;
+    }
+    const prevSnapshot = (state.roster || []).map((r) => ({ roll: r.roll, present: r.present, status: r.status }));
+    closeBulkModal();
+
+    const res = await fetch(`/api/sessions/${state.session_id}/bulk/`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-CSRFToken": SU.getCookie("csrftoken") },
+      body: JSON.stringify({ action, reason }),
+    });
+    const data = await res.json();
+    if (!data.ok) {
+      SU.toast(data.error || "Action failed.", "error");
+      return;
+    }
+    applyState(data.state);
+
+    if (action === "mark_all_present" || action === "clear_all") {
+      const restore = async () => {
+        const changed = prevSnapshot.filter((p) => {
+          const cur = (state.roster || []).find((r) => r.roll === p.roll);
+          return cur && cur.present !== p.present;
+        });
+        for (const item of changed) {
+          await fetch(`/api/sessions/${state.session_id}/toggle/`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "X-CSRFToken": SU.getCookie("csrftoken") },
+            body: JSON.stringify({ roll: item.roll, status: item.present ? (item.status || "present") : "absent" }),
+          });
+        }
+        await pollState();
+        SU.toast("Previous attendance marks restored.", "success");
+      };
+      SU.toast(
+        action === "mark_all_present" ? "Marked all students present." : "Session marks cleared.",
+        "default",
+        { duration: 10000, actionLabel: "Undo", onAction: restore }
+      );
+    } else {
+      SU.toast("Review flags cleared and logged.", "success");
+    }
   });
 
   document.getElementById("rotateQrBtn")?.addEventListener("click", (e) => {
@@ -796,6 +1038,9 @@
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
       document.getElementById("newSessionModal")?.classList.remove("open");
+      document.getElementById("bulkConfirmModal")?.classList.remove("open");
+      bulkOverflowMenu?.classList.remove("open");
+      bulkMenuBtn?.setAttribute("aria-expanded", "false");
       return;
     }
     const tag = (e.target.tagName || "").toLowerCase();

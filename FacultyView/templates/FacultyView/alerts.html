@@ -41,7 +41,7 @@
     <div class="panel-header">
       <h2 class="panel-title">Generated Message Drafts</h2>
     </div>
-    <div class="table-scroll">
+    <div class="table-scroll" tabindex="0" role="region" aria-label="Generated outreach alerts">
       <table class="data-table">
         <thead>
           <tr>
@@ -79,13 +79,15 @@
               <td style="font-size:13px; color:var(--su-ink-secondary); max-width:460px; line-height:1.5;">{{ a.message }}</td>
               <td style="text-align:right; white-space:nowrap;">
                 <button type="button" class="btn btn-outline btn-sm" data-copy-msg="{{ a.message }}">Copy SMS</button>
-                <form method="POST" style="display:inline;">
-                  {% csrf_token %}
-                  <input type="hidden" name="action" value="send_email" />
-                  <input type="hidden" name="s_roll" value="{{ a.student.s_roll }}" />
-                  <input type="hidden" name="message_body" value="{{ a.message }}" />
-                  <button type="submit" class="btn btn-primary btn-sm">Send Email</button>
-                </form>
+                <button
+                  type="button"
+                  class="btn btn-outline btn-sm"
+                  data-confirm-email
+                  data-roll="{{ a.student.s_roll }}"
+                  data-name="{{ a.student.full_name }}"
+                  data-email="{{ a.student.email }}"
+                  data-msg="{{ a.message }}"
+                >Send Email</button>
               </td>
             </tr>
           {% empty %}
@@ -95,6 +97,34 @@
       </table>
     </div>
   </section>
+  <!-- Explicit Outreach Confirmation Modal -->
+  <div class="modal-backdrop" id="sendAlertModal" role="dialog" aria-modal="true" aria-labelledby="sendAlertTitle">
+    <div class="modal-card" style="max-width:480px;">
+      <div class="modal-header">
+        <h2 id="sendAlertTitle">Confirm Outreach Dispatch</h2>
+        <button type="button" class="btn btn-outline btn-icon" id="closeSendAlertModal" aria-label="Close modal">&times;</button>
+      </div>
+      <form method="POST" id="sendAlertForm">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="send_email" />
+        <input type="hidden" name="s_roll" id="alertRollInput" />
+        <input type="hidden" name="message_body" id="alertMsgInput" />
+        <div class="modal-body">
+          <p style="margin:0; font-size:13.5px; color:var(--su-ink-secondary);">
+            Send an attendance notice email to <strong id="alertNameLbl"></strong> (<span class="mono" id="alertEmailLbl"></span>)?
+          </p>
+          <div style="margin-top:12px; padding:12px 14px; border-radius:10px; background:var(--su-surface-subtle); border:1px solid var(--su-border); font-size:13px; line-height:1.5; color:var(--su-ink-secondary);" id="alertMsgPreview"></div>
+          <p style="margin:10px 0 0; font-size:12px; color:var(--su-muted);">
+            {% if smtp_configured %}This will dispatch immediately via SMTP and be recorded in the audit log.{% else %}SMTP is not configured; this logs the outreach draft safely without sending an external email.{% endif %}
+          </p>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" id="cancelSendAlertModal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Confirm &amp; Send</button>
+        </div>
+      </form>
+    </div>
+  </div>
 {% endblock %}
 
 {% block extra_js %}
@@ -112,5 +142,22 @@
       }
     });
   });
+
+  const alertModal = document.getElementById("sendAlertModal");
+  document.querySelectorAll("[data-confirm-email]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.getElementById("alertRollInput").value = btn.dataset.roll;
+      document.getElementById("alertMsgInput").value = btn.dataset.msg;
+      document.getElementById("alertNameLbl").textContent = `${btn.dataset.name} (${btn.dataset.roll})`;
+      document.getElementById("alertEmailLbl").textContent = btn.dataset.email || "no email";
+      document.getElementById("alertMsgPreview").textContent = btn.dataset.msg;
+      alertModal?.classList.add("open");
+    });
+  });
+  ["closeSendAlertModal", "cancelSendAlertModal"].forEach((id) => {
+    document.getElementById(id)?.addEventListener("click", () => alertModal?.classList.remove("open"));
+  });
+  alertModal?.addEventListener("click", (e) => { if (e.target === alertModal) alertModal.classList.remove("open"); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") alertModal?.classList.remove("open"); });
 </script>
 {% endblock %}

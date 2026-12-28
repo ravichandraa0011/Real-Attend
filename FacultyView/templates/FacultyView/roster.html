@@ -76,7 +76,7 @@
       </div>
     </div>
 
-    <div class="table-scroll">
+    <div class="table-scroll" tabindex="0" role="region" aria-label="Student roster table">
       <table class="data-table" id="studentsTable">
         <thead>
           <tr>
@@ -155,7 +155,7 @@
     <div class="panel-header">
       <h2 class="panel-title">Courses &amp; Assigned Faculty</h2>
     </div>
-    <div class="table-scroll">
+    <div class="table-scroll" tabindex="0" role="region" aria-label="Courses and assigned faculty table">
       <table class="data-table">
         <thead>
           <tr>
@@ -191,11 +191,11 @@
   </section>
 
   <!-- Import CSV Modal -->
-  <div class="modal-backdrop" id="importModal" role="dialog" aria-modal="true">
+  <div class="modal-backdrop" id="importModal" role="dialog" aria-modal="true" aria-labelledby="importModalTitle">
     <div class="modal-card">
       <div class="modal-header">
-        <h2>Bulk Import Students (CSV)</h2>
-        <button type="button" class="btn btn-outline btn-icon" data-close="importModal">&times;</button>
+        <h2 id="importModalTitle">Bulk Import Students (CSV)</h2>
+        <button type="button" class="btn btn-outline btn-icon" data-close="importModal" aria-label="Close modal">&times;</button>
       </div>
       <form method="POST" enctype="multipart/form-data">
         {% csrf_token %}
@@ -221,11 +221,11 @@
   </div>
 
   <!-- Add Student Modal -->
-  <div class="modal-backdrop" id="studentModal" role="dialog" aria-modal="true">
+  <div class="modal-backdrop" id="studentModal" role="dialog" aria-modal="true" aria-labelledby="studentModalTitle">
     <div class="modal-card">
       <div class="modal-header">
-        <h2>Add Student</h2>
-        <button type="button" class="btn btn-outline btn-icon" data-close="studentModal">&times;</button>
+        <h2 id="studentModalTitle">Add Student</h2>
+        <button type="button" class="btn btn-outline btn-icon" data-close="studentModal" aria-label="Close modal">&times;</button>
       </div>
       <form method="POST">
         {% csrf_token %}
@@ -279,11 +279,11 @@
   </div>
 
   <!-- Edit Student Modal -->
-  <div class="modal-backdrop" id="editStudentModal" role="dialog" aria-modal="true">
+  <div class="modal-backdrop" id="editStudentModal" role="dialog" aria-modal="true" aria-labelledby="editStudentModalTitle">
     <div class="modal-card">
       <div class="modal-header">
-        <h2>Edit Student (<span class="mono" id="editRollLabel"></span>)</h2>
-        <button type="button" class="btn btn-outline btn-icon" data-close="editStudentModal">&times;</button>
+        <h2 id="editStudentModalTitle">Edit Student (<span class="mono" id="editRollLabel"></span>)</h2>
+        <button type="button" class="btn btn-outline btn-icon" data-close="editStudentModal" aria-label="Close modal">&times;</button>
       </div>
       <form method="POST">
         {% csrf_token %}
@@ -334,11 +334,11 @@
   </div>
 
   <!-- Add Course Modal -->
-  <div class="modal-backdrop" id="courseModal" role="dialog" aria-modal="true">
+  <div class="modal-backdrop" id="courseModal" role="dialog" aria-modal="true" aria-labelledby="courseModalTitle">
     <div class="modal-card">
       <div class="modal-header">
-        <h2>Add Course</h2>
-        <button type="button" class="btn btn-outline btn-icon" data-close="courseModal">&times;</button>
+        <h2 id="courseModalTitle">Add Course</h2>
+        <button type="button" class="btn btn-outline btn-icon" data-close="courseModal" aria-label="Close modal">&times;</button>
       </div>
       <form method="POST">
         {% csrf_token %}

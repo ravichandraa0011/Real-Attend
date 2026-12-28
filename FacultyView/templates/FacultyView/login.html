@@ -196,6 +196,7 @@
         margin-bottom: 20px;
         color: var(--su-navy);
       }
+      .auth-card h1,
       .auth-card h2 {
         margin: 0;
         font-size: 24px;
@@ -261,11 +262,11 @@
       }
       .pw-toggle {
         position: absolute;
-        right: 6px;
+        right: 2px;
         top: 50%;
         transform: translateY(-50%);
-        width: 34px;
-        height: 34px;
+        width: 44px;
+        height: 44px;
         border: none;
         background: transparent;
         color: #64748B;
@@ -312,6 +313,7 @@
         align-items: center;
         justify-content: center;
         gap: 6px;
+        min-height: 44px;
         padding: 9px 10px;
         border-radius: 10px;
         border: 1px solid #DCE3EC;
@@ -418,7 +420,7 @@
           </div>
         </div>
 
-        <h2>Sign in</h2>
+        <h1>Sign in</h1>
         <p class="auth-sub">Use your faculty account to manage live classroom sessions.</p>
 
         {% if error %}
