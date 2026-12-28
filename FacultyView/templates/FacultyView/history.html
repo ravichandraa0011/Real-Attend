@@ -52,15 +52,15 @@
         <h2 class="panel-title">Recent Session Attendance Trend</h2>
         <div class="student-meta">Dashed gold line marks the {{ attendance_min_threshold }}% university compliance threshold</div>
       </div>
-      <div class="filter-pills" role="tablist" aria-label="Chart type">
-        <button type="button" class="filter-pill active" id="modeAreaBtn">Trend</button>
-        <button type="button" class="filter-pill" id="modeBarBtn">Bars</button>
+      <div class="filter-pills" role="group" aria-label="Chart type">
+        <button type="button" class="filter-pill active" id="modeAreaBtn" aria-pressed="true">Trend</button>
+        <button type="button" class="filter-pill" id="modeBarBtn" aria-pressed="false">Bars</button>
       </div>
     </div>
     <div class="panel-body">
       <div class="svg-chart-wrap chart-fade" id="svgTrendWrap">
         <div class="svg-trend-tooltip" id="trendTooltip"></div>
-        <svg id="svgTrendChart" viewBox="0 0 880 250" style="width:100%; height:auto; display:block;" role="img" aria-label="Attendance trend chart"></svg>
+        <svg id="svgTrendChart" viewBox="0 0 880 250" style="width:100%; height:auto; display:block;" role="group" aria-label="Attendance trend chart"></svg>
       </div>
       <div class="chart-wrap chart-fade" id="barTrendWrap" style="display:none; opacity:0;">
         <div class="bar-chart" id="trendChart"></div>
@@ -72,7 +72,7 @@
     <div class="panel-header">
       <h2 class="panel-title">All Recorded Sessions</h2>
     </div>
-    <div class="table-scroll">
+    <div class="table-scroll" tabindex="0" role="region" aria-label="All recorded sessions">
       <table class="data-table">
         <thead>
           <tr>
@@ -243,11 +243,13 @@
   const barWrap = document.getElementById("barTrendWrap");
   areaBtn?.addEventListener("click", () => {
     areaBtn.classList.add("active"); barBtn.classList.remove("active");
+    areaBtn.setAttribute("aria-pressed", "true"); barBtn.setAttribute("aria-pressed", "false");
     barWrap.style.opacity = "0";
     setTimeout(() => { barWrap.style.display = "none"; areaWrap.style.display = "block"; requestAnimationFrame(() => areaWrap.style.opacity = "1"); }, 120);
   });
   barBtn?.addEventListener("click", () => {
     barBtn.classList.add("active"); areaBtn.classList.remove("active");
+    barBtn.setAttribute("aria-pressed", "true"); areaBtn.setAttribute("aria-pressed", "false");
     areaWrap.style.opacity = "0";
     setTimeout(() => { areaWrap.style.display = "none"; barWrap.style.display = "block"; requestAnimationFrame(() => barWrap.style.opacity = "1"); }, 120);
   });

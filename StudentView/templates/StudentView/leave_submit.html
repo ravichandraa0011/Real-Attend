@@ -74,6 +74,17 @@
       button:focus-visible { outline: 2px solid #DFA839; outline-offset: 2px; }
       .alert-ok { background: var(--ok-bg); color: var(--ok-ink); border: 1px solid var(--ok-bd); padding: 12px; border-radius: 10px; margin-bottom: 14px; font-size: 13.5px; font-weight: 600; }
       .alert-err { background: var(--err-bg); color: var(--err-ink); border: 1px solid var(--err-bd); padding: 12px; border-radius: 10px; margin-bottom: 14px; font-size: 13.5px; font-weight: 600; }
+      .cat-desc { font-size: 12px; color: var(--muted); margin-top: 5px; line-height: 1.45; }
+      .upload-meta { font-size: 12px; color: var(--muted); margin-top: 5px; }
+      .upload-progress { display: none; margin: 10px 0 14px; }
+      .upload-progress-track { height: 7px; border-radius: 999px; background: var(--subtle); border: 1px solid var(--border); overflow: hidden; }
+      .upload-progress-fill { height: 100%; width: 0%; background: #C8962E; transition: width 120ms linear; }
+      .upload-progress-lbl { font-size: 11.5px; color: var(--muted); margin-top: 4px; font-variant-numeric: tabular-nums; }
+      .confirm-box { text-align: center; padding: 10px 0 4px; }
+      .ref-pill { display: inline-block; font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 15px; font-weight: 800; padding: 8px 16px; border-radius: 10px; background: var(--subtle); border: 1.5px dashed #C8962E; color: var(--ink); margin: 12px 0 16px; letter-spacing: 0.04em; }
+      .confirm-row { display: flex; justify-content: space-between; padding: 9px 0; border-bottom: 1px dashed var(--border); font-size: 13px; text-align: left; }
+      .confirm-row span { color: var(--muted); }
+      .link-btn { display: inline-flex; align-items: center; justify-content: center; margin-top: 16px; padding: 11px 18px; border-radius: 10px; border: 1px solid var(--border); color: var(--ink); font-weight: 700; font-size: 13.5px; text-decoration: none; }
     </style>
   </head>
   <body>
@@ -84,7 +95,25 @@
       </div>
     </header>
     <main>
-      <div class="card">
+      <div class="card" id="leaveCard">
+        {% if submitted_leave %}
+          <div class="confirm-box" role="status">
+            <div style="width:52px; height:52px; border-radius:50%; margin:0 auto 12px; background:var(--ok-bg); border:2px solid var(--ok-ink); color:var(--ok-ink); display:flex; align-items:center; justify-content:center;">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>
+            </div>
+            <h1>Request Submitted</h1>
+            <p class="sub" style="margin-bottom:6px;">Save this reference ID to follow up with your faculty.</p>
+            <div class="ref-pill">{{ submitted_leave.reference_id }}</div>
+            <div class="confirm-row"><span>Student USN</span><strong>{{ submitted_leave.usn }}</strong></div>
+            <div class="confirm-row"><span>Category</span><strong>{{ submitted_leave.category }}</strong></div>
+            <div class="confirm-row"><span>Date</span><strong>{{ submitted_leave.leave_date }}</strong></div>
+            <div class="confirm-row" style="border-bottom:none;"><span>Session</span><strong>{{ submitted_leave.session_label }}</strong></div>
+            <div style="display:flex; gap:8px; justify-content:center; flex-wrap:wrap;">
+              <a href="{% url 'submit_leave' %}" class="link-btn">Submit Another</a>
+              <a href="{% url 'my_attendance' %}" class="link-btn" style="background:var(--royal); color:#FFFFFF; border-color:transparent;">View My Attendance</a>
+            </div>
+          </div>
+        {% else %}
         <h1>Submit Leave / On-Duty Request</h1>
         <p class="sub">Approved requests linked to a session automatically grant excused OD/Leave attendance.</p>
         {% if notice %}<div class="alert-ok" role="status">{{ notice }}</div>{% endif %}
@@ -99,13 +128,15 @@
           {% endif %}
           <div class="field">
             <label for="category">Category</label>
-            <select id="category" name="category">
+            <select id="category" name="category" aria-describedby="catDesc">
               {% for val, label in categories %}<option value="{{ val }}">{{ label }}</option>{% endfor %}
             </select>
+            <div class="cat-desc" id="catDesc">Choose the option that best matches your absence so faculty can review it faster.</div>
           </div>
           <div class="field">
-            <label for="supporting_document" id="docLabel">Supporting Document (required for Medical, max 5 MB)</label>
-            <input type="file" id="supporting_document" name="supporting_document" accept=".pdf,.jpg,.jpeg,.png" />
+            <label for="supporting_document" id="docLabel">Supporting Document (required for Medical)</label>
+            <input type="file" id="supporting_document" name="supporting_document" accept=".pdf,.jpg,.jpeg,.png" aria-describedby="uploadMeta fileHint" />
+            <div class="upload-meta" id="uploadMeta">Allowed formats: PDF, JPG, or PNG &bull; Maximum size: 5 MB.</div>
             <div id="fileHint" style="font-size:11.5px; color:var(--muted); margin-top:4px;"></div>
           </div>
           <div class="field">
@@ -125,27 +156,85 @@
             <label for="reason">Reason / Supporting Details</label>
             <textarea id="reason" name="reason" rows="3" placeholder="e.g., Represented Sharnbasva University at Smart India Hackathon" required></textarea>
           </div>
+          <div class="upload-progress" id="uploadProgress" aria-live="polite">
+            <div class="upload-progress-track"><div class="upload-progress-fill" id="uploadProgressFill"></div></div>
+            <div class="upload-progress-lbl" id="uploadProgressLbl">Uploading… 0%</div>
+          </div>
           <button type="submit" id="leaveSubmitBtn">Submit Request for Approval</button>
         </form>
+        {% endif %}
       </div>
     </main>
     <script>
+      const CAT_HELP = {
+        medical: "Illness or hospital visit. Please attach a doctor's note or prescription (PDF/JPG/PNG, max 5 MB).",
+        od: "Representing the university in events, hackathons, placements, or sports. Mention the event name below.",
+        event: "Academic workshops, seminars, or departmental activities approved by your faculty.",
+        personal: "Family emergency or personal reason. Provide brief context so your coordinator can follow up.",
+        other: "Any other absence not listed above. Add clear details for quick review.",
+      };
       const cat = document.getElementById("category");
+      const catDesc = document.getElementById("catDesc");
       const doc = document.getElementById("supporting_document");
+      const docLabel = document.getElementById("docLabel");
       const hint = document.getElementById("fileHint");
-      const syncReq = () => { doc.required = cat.value === "medical"; };
+      const syncReq = () => {
+        if (!cat || !doc) return;
+        const isMed = cat.value === "medical";
+        doc.required = isMed;
+        if (docLabel) docLabel.textContent = isMed ? "Supporting Document (required for Medical)" : "Supporting Document (optional)";
+        if (catDesc) catDesc.textContent = CAT_HELP[cat.value] || CAT_HELP.other;
+      };
       cat?.addEventListener("change", syncReq);
       syncReq();
       doc?.addEventListener("change", () => {
         const f = doc.files?.[0];
         if (!f) { hint.textContent = ""; return; }
         const mb = f.size / (1024 * 1024);
-        hint.textContent = mb > 5 ? `File is ${mb.toFixed(1)} MB — max allowed is 5 MB.` : `${f.name} (${mb.toFixed(2)} MB)`;
+        hint.textContent = mb > 5 ? `File is ${mb.toFixed(1)} MB — max allowed is 5 MB.` : `Ready to upload: ${f.name} (${mb.toFixed(2)} MB)`;
         hint.style.color = mb > 5 ? "var(--err-ink)" : "var(--muted)";
       });
-      document.getElementById("leaveForm")?.addEventListener("submit", () => {
+      document.getElementById("leaveForm")?.addEventListener("submit", (e) => {
         const b = document.getElementById("leaveSubmitBtn");
-        b.disabled = true; b.textContent = "Submitting…";
+        const prog = document.getElementById("uploadProgress");
+        const fill = document.getElementById("uploadProgressFill");
+        const lbl = document.getElementById("uploadProgressLbl");
+        if (doc?.files?.length && window.XMLHttpRequest) {
+          e.preventDefault();
+          b.disabled = true; b.textContent = "Uploading…";
+          if (prog) prog.style.display = "block";
+          const xhr = new XMLHttpRequest();
+          xhr.open("POST", window.location.href, true);
+          xhr.upload.addEventListener("progress", (ev) => {
+            if (ev.lengthComputable && fill && lbl) {
+              const pct = Math.min(100, Math.round((ev.loaded / ev.total) * 100));
+              fill.style.width = `${pct}%`;
+              lbl.textContent = `Uploading document… ${pct}%`;
+            }
+          });
+          xhr.addEventListener("load", () => {
+            if (xhr.status >= 200 && xhr.status < 400) {
+              const docObj = new DOMParser().parseFromString(xhr.responseText, "text/html");
+              const nextMain = docObj.querySelector("main");
+              const curMain = document.querySelector("main");
+              if (nextMain && curMain) {
+                curMain.innerHTML = nextMain.innerHTML;
+              } else {
+                window.location.reload();
+              }
+            } else {
+              b.disabled = false; b.textContent = "Submit Request for Approval";
+              if (lbl) lbl.textContent = "Upload failed. Please check the file and try again.";
+            }
+          });
+          xhr.addEventListener("error", () => {
+            b.disabled = false; b.textContent = "Submit Request for Approval";
+            if (lbl) lbl.textContent = "Network error while uploading. Please try again.";
+          });
+          xhr.send(new FormData(e.target));
+        } else {
+          b.disabled = true; b.textContent = "Submitting…";
+        }
       });
     </script>
   </body>

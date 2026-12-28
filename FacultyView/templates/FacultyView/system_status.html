@@ -49,7 +49,7 @@
         <h2 class="panel-title">Live Security Control Matrix</h2>
         <span class="badge {% if passed_checks >= 8 %}badge-present{% else %}badge-late{% endif %}">{{ score_pct }}% Hardened</span>
       </div>
-      <div class="table-scroll">
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Live security control matrix">
         <table class="data-table">
           <thead><tr><th>Control</th><th>Status</th><th>Active Value</th></tr></thead>
           <tbody>

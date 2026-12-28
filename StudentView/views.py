@@ -414,6 +414,8 @@ def submit_leave_view(request):
 
     notice = ""
     error = ""
+    reference_id = ""
+    submitted_leave = None
     if request.method == "POST":
         if request.user.is_staff:
             usn = request.POST.get("usn", "").strip().upper()
@@ -438,7 +440,7 @@ def submit_leave_view(request):
             error = "Supporting document must be smaller than 5 MB."
         else:
             session_obj = AttendanceSession.objects.filter(id=session_id).first() if session_id else None
-            LeaveRequest.objects.create(
+            lr = LeaveRequest.objects.create(
                 student=student,
                 session=session_obj,
                 leave_date=leave_date,
@@ -446,7 +448,15 @@ def submit_leave_view(request):
                 reason=reason,
                 supporting_document=doc,
             )
-            notice = f"Leave/OD request submitted for {student.s_roll}. Faculty will review it shortly."
+            reference_id = f"LV-{str(lr.id).split('-')[0].upper()}"
+            submitted_leave = {
+                "reference_id": reference_id,
+                "usn": student.s_roll,
+                "category": lr.get_category_display(),
+                "leave_date": str(leave_date),
+                "session_label": f"{session_obj.course.code} ({session_obj.room})" if session_obj else "General (entire day)",
+            }
+            notice = f"Leave/OD request submitted for {student.s_roll}. Reference ID: {reference_id}."
 
     recent_sessions = AttendanceSession.objects.select_related("course").filter(is_deleted=False).order_by("-started_at")[:15]
     return render(
@@ -458,6 +468,8 @@ def submit_leave_view(request):
             "today": str(timezone.localdate()),
             "notice": notice,
             "error": error,
+            "reference_id": reference_id,
+            "submitted_leave": submitted_leave,
         },
     )
 

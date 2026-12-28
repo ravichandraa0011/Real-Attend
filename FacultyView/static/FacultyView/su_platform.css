@@ -1579,7 +1579,11 @@ button, input, select, textarea {
   }
 }
 
-/* Print optimization for Official Report & Shortage Notices */
+/* Print optimization for Official Report & Shortage Notices (True A4) */
+@page {
+  size: A4;
+  margin: 14mm;
+}
 @media print {
   .unav, .site-footer, .no-print, .nav-progress, .toast-container {
     display: none !important;
@@ -1587,6 +1591,7 @@ button, input, select, textarea {
   body, body.topnav-shell {
     background: #FFFFFF !important;
     color: #0F172A !important;
+    font-size: 11pt;
   }
   .page-container, body.topnav-shell .spacious-container {
     max-width: none !important;
@@ -1597,18 +1602,28 @@ button, input, select, textarea {
     color: #0F172A !important;
     border: none !important;
     box-shadow: none !important;
+    padding: 0 !important;
   }
   .paper-sheet, .paper-sheet * {
     color: #0F172A !important;
     border-color: #CBD5E1 !important;
   }
   .paper-sheet .paper-muted { color: #475569 !important; }
-  .paper-sheet .paper-meta-grid { background: #F8FAFC !important; }
+  .paper-sheet .paper-meta-grid { background: #F8FAFC !important; break-inside: avoid; page-break-inside: avoid; }
+  .paper-sheet thead { display: table-header-group; }
+  .paper-sheet tr, .paper-sign-row { break-inside: avoid; page-break-inside: avoid; }
+  .paper-sheet .table-scroll { overflow: visible !important; }
+  .paper-sheet .data-table th, .paper-sheet .data-table td { padding: 6px 8px !important; font-size: 9.5pt !important; }
+  .status-badge { border-color: #94A3B8 !important; background: #F8FAFC !important; color: #0F172A !important; }
 }
 
 /* ==========================================================================
    V3 Spacious Upper Pill Navigation Shell (Full-Width, Airy & Smooth)
    ========================================================================== */
+html, body.topnav-shell {
+  max-width: 100%;
+  overflow-x: clip;
+}
 body.topnav-shell {
   display: flex;
   flex-direction: column;
@@ -1617,6 +1632,48 @@ body.topnav-shell {
     radial-gradient(ellipse 80% 420px at 50% -140px, rgba(200, 150, 46, 0.08), transparent 68%),
     radial-gradient(ellipse 70% 440px at 12% -100px, rgba(19, 64, 116, 0.09), transparent 68%),
     var(--su-canvas);
+}
+body.topnav-shell .panel,
+body.topnav-shell .toolbar,
+body.topnav-shell .header-actions,
+body.topnav-shell .page-title-group {
+  min-width: 0;
+  max-width: 100%;
+}
+body.topnav-shell .header-actions {
+  flex-wrap: wrap;
+}
+body.topnav-shell .toolbar {
+  flex-wrap: wrap;
+}
+body.topnav-shell .session-switcher {
+  max-width: 100%;
+}
+@media (max-width: 680px) {
+  body.topnav-shell .session-switcher {
+    width: 100%;
+    min-width: 0;
+  }
+  body.topnav-shell .toolbar > form {
+    width: 100%;
+  }
+  body.topnav-shell .search-input {
+    width: 100%;
+    min-width: 0;
+  }
+  body.topnav-shell .table-scroll {
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  body.topnav-shell .header-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+  body.topnav-shell .filter-pills {
+    max-width: 100%;
+    overflow-x: auto;
+  }
 }
 
 [data-theme="dark"] body.topnav-shell {
