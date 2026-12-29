@@ -164,6 +164,7 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "QR_Attendance_System.middleware.ContentSecurityPolicyMiddleware",
 ]
 
 ROOT_URLCONF = "QR_Attendance_System.urls"

@@ -1034,3 +1034,11 @@ class HardenedAttendancePlatformTests(TestCase):
                 self.assertNotIn(new_pw, out.getvalue())
                 u1.refresh_from_db()
                 self.assertTrue(u1.check_password(new_pw))
+
+    def test_csp_header_present_with_strict_script_src(self):
+        r = self.client.get(reverse("login"))
+        self.assertEqual(r.status_code, 200)
+        csp = r.headers.get("Content-Security-Policy", "")
+        self.assertIn("script-src 'self'", csp)
+        self.assertNotIn("script-src 'self' 'unsafe-inline'", csp)
+        self.assertIn("frame-ancestors 'none'", csp)
