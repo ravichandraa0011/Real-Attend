@@ -997,3 +997,40 @@ class HardenedAttendancePlatformTests(TestCase):
         self.assertIn("before=0", entry.details)
         self.assertIn("after=1", entry.details)
         self.assertIn("Verified ID card in class", entry.details)
+
+    def test_rotate_student_passwords_writes_only_local_secrets_and_no_stdout_leak(self):
+        import csv
+        import io
+        from pathlib import Path
+        from django.conf import settings
+        from django.core.management import call_command
+        from django.core.management.base import CommandError
+        from django.test import override_settings
+        import tempfile
+
+        User = get_user_model()
+        u1 = User.objects.create_user(username="SG23CSE001_ROT", password="OldPassword!1", is_staff=False)
+        self.s1.user = u1
+        self.s1.save(update_fields=["user"])
+
+        # Refuses without --confirm
+        with self.assertRaises(CommandError):
+            call_command("rotate_student_passwords")
+
+        out = io.StringIO()
+        with tempfile.TemporaryDirectory() as tmp:
+            with override_settings(BASE_DIR=Path(tmp)):
+                call_command("rotate_student_passwords", "--confirm", stdout=out)
+                expected = Path(tmp) / "local_secrets" / "student_credentials.csv"
+                self.assertTrue(expected.is_file())
+                # Ensure no file was created outside local_secrets/
+                all_files = [p for p in Path(tmp).rglob("*") if p.is_file()]
+                self.assertEqual(all_files, [expected])
+                with expected.open("r", encoding="utf-8") as fh:
+                    rows = list(csv.DictReader(fh))
+                self.assertEqual(len(rows), 1)
+                new_pw = rows[0]["password"]
+                self.assertEqual(len(new_pw), 10)
+                self.assertNotIn(new_pw, out.getvalue())
+                u1.refresh_from_db()
+                self.assertTrue(u1.check_password(new_pw))
