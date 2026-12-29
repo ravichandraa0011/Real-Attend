@@ -889,6 +889,7 @@ class HardenedAttendancePlatformTests(TestCase):
         elapsed = time.perf_counter() - t0
         self.assertEqual(r.status_code, 200)
         self.assertLess(elapsed, 2.0, f"Projector view took {elapsed:.3f}s (> 2.0s)")
+        self.assertNotContains(r, "qr-ring-shell")
 
     def test_create_demo_accounts_three_non_superuser_faculty_and_backup_403(self):
         from django.core.management import call_command
