@@ -167,6 +167,20 @@ document.addEventListener("change", (e) => {
   if (el && el.form) el.form.submit();
 });
 document.addEventListener("click", (e) => {
+  const segBtn = e.target.closest(".pill-seg-btn");
+  if (segBtn) {
+    const group = segBtn.closest("[data-seg-input]");
+    if (group) {
+      const targetInput = document.getElementById(group.dataset.segInput);
+      if (targetInput) targetInput.value = segBtn.dataset.value || "";
+      group.querySelectorAll(".pill-seg-btn").forEach((b) => {
+        const active = b === segBtn;
+        b.classList.toggle("active", active);
+        b.setAttribute("aria-pressed", String(active));
+      });
+    }
+    return;
+  }
   if (e.target.closest("[data-print-page]")) {
     window.print();
   }

@@ -409,24 +409,32 @@
 
           <div class="form-grid">
             <div class="field">
-              <label for="rotateSelect">QR Rotation</label>
-              <select id="rotateSelect" name="rotate_interval_sec">
-                <option value="15">Every 15 seconds</option>
-                <option value="20" selected>Every 20 seconds</option>
-                <option value="30">Every 30 seconds</option>
-                <option value="60">Every 60 seconds</option>
-                {% if debug %}<option value="0">Static (dev only)</option>{% endif %}
-              </select>
+              <div class="field-head-inline">
+                <label id="rotateLbl">QR Rotation</label>
+                <span class="field-hint mono">Auto-refresh</span>
+              </div>
+              <input type="hidden" id="rotateSelect" name="rotate_interval_sec" value="20" />
+              <div class="pill-seg" role="group" aria-labelledby="rotateLbl" data-seg-input="rotateSelect">
+                <button type="button" class="pill-seg-btn mono" data-value="15" aria-pressed="false">15s</button>
+                <button type="button" class="pill-seg-btn mono active" data-value="20" aria-pressed="true">20s</button>
+                <button type="button" class="pill-seg-btn mono" data-value="30" aria-pressed="false">30s</button>
+                <button type="button" class="pill-seg-btn mono" data-value="60" aria-pressed="false">60s</button>
+                {% if debug %}<button type="button" class="pill-seg-btn" data-value="0" aria-pressed="false">Static</button>{% endif %}
+              </div>
             </div>
             <div class="field">
-              <label for="durationSelect">Auto-Close Window</label>
-              <select id="durationSelect" name="duration_minutes">
-                <option value="10">10 minutes</option>
-                <option value="20">20 minutes</option>
-                <option value="50" selected>50 minutes (1 lecture)</option>
-                <option value="90">90 minutes (Lab)</option>
-                <option value="0">Manual close only</option>
-              </select>
+              <div class="field-head-inline">
+                <label id="durationLbl">Auto-Close Window</label>
+                <span class="field-hint mono">Lecture</span>
+              </div>
+              <input type="hidden" id="durationSelect" name="duration_minutes" value="50" />
+              <div class="pill-seg" role="group" aria-labelledby="durationLbl" data-seg-input="durationSelect">
+                <button type="button" class="pill-seg-btn mono" data-value="10" aria-pressed="false">10m</button>
+                <button type="button" class="pill-seg-btn mono" data-value="20" aria-pressed="false">20m</button>
+                <button type="button" class="pill-seg-btn mono active" data-value="50" aria-pressed="true">50m</button>
+                <button type="button" class="pill-seg-btn mono" data-value="90" aria-pressed="false">90m</button>
+                <button type="button" class="pill-seg-btn" data-value="0" aria-pressed="false">Manual</button>
+              </div>
             </div>
           </div>
 
