@@ -150,7 +150,7 @@
         : `<span class="student-meta">—</span>`;
 
       const confirmBtn = row.status === "pending"
-        ? `<button type="button" class="btn btn-success-soft btn-sm" data-confirm-roll="${escapeHtml(row.roll)}" style="margin-right:4px; padding:4px 9px; font-size:11.5px;">Confirm</button>`
+        ? `<button type="button" class="btn btn-success-soft btn-sm" data-confirm-roll="${escapeHtml(row.roll)}" style="margin-right:4px; padding:4px 9px; font-size:11.5px;">Confirm</button><button type="button" class="btn btn-danger-outline btn-sm" data-reject-roll="${escapeHtml(row.roll)}" style="margin-right:4px; padding:4px 9px; font-size:11.5px;">Reject</button>`
         : "";
       const photoBtn = (row.has_photo || row.has_selfie)
         ? `<button type="button" class="btn btn-outline btn-sm" data-photo-roll="${escapeHtml(row.roll)}" title="Compare reference & check-in photo" style="margin-right:4px; padding:4px 9px; font-size:11.5px;">Photo</button>`
@@ -193,6 +193,16 @@
     });
     tbody.querySelectorAll("[data-confirm-roll]").forEach((btn) => {
       btn.addEventListener("click", () => setStudentStatus(btn.dataset.confirmRoll, "confirm"));
+    });
+    tbody.querySelectorAll("[data-reject-roll]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const reason = (window.prompt(`Reason for rejecting flagged check-in (${btn.dataset.rejectRoll}):`) || "").trim();
+        if (!reason) {
+          window.SU.toast("Rejection cancelled — a reason is required.", "error");
+          return;
+        }
+        setStudentStatus(btn.dataset.rejectRoll, "reject_flag", reason);
+      });
     });
     tbody.querySelectorAll("[data-photo-roll]").forEach((btn) => {
       btn.addEventListener("click", () => openPhotoCompare(btn.dataset.photoRoll));
@@ -333,17 +343,20 @@
     }
   }
 
-  async function setStudentStatus(roll, status) {
+  async function setStudentStatus(roll, status, reason = "") {
     try {
+      const payload = reason ? { roll, status, reason } : { roll, status };
       const res = await fetch(`/api/sessions/${state.session_id}/toggle/`, {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-CSRFToken": window.SU.getCookie("csrftoken") },
-        body: JSON.stringify({ roll, status }),
+        body: JSON.stringify(payload),
       });
       const data = await res.json();
       if (data.ok) {
         applyState(data.state);
-        window.SU.toast(`Marked ${roll} as ${status}`);
+        window.SU.toast(status === "reject_flag" ? `Rejected flagged check-in for ${roll}` : `Marked ${roll} as ${status}`);
+      } else {
+        window.SU.toast(data.error || "Could not update student status.", "error");
       }
     } catch (_) {
       window.SU.toast("Could not update student status.", "error");

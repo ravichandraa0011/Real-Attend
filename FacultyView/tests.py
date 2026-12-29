@@ -1042,3 +1042,36 @@ class HardenedAttendancePlatformTests(TestCase):
         self.assertIn("script-src 'self'", csp)
         self.assertNotIn("script-src 'self' 'unsafe-inline'", csp)
         self.assertIn("frame-ancestors 'none'", csp)
+
+    def test_pending_flag_reject_requires_reason_and_audits(self):
+        from FacultyView.models import AuditLog
+
+        AttendanceRecord.objects.create(
+            session=self.session,
+            student=self.s1,
+            status=AttendanceRecord.STATUS_PENDING,
+            is_flagged=True,
+            flag_reason="Shared device detected",
+        )
+        self.client.force_login(self.faculty)
+
+        # Reject without reason returns 400 and preserves record
+        r_bad = self.client.post(
+            reverse("api_toggle_student", args=[self.session.id]),
+            data=json.dumps({"roll": self.s1.s_roll, "status": "reject_flag", "reason": ""}),
+            content_type="application/json",
+        )
+        self.assertEqual(r_bad.status_code, 400)
+        self.assertTrue(AttendanceRecord.objects.filter(session=self.session, student=self.s1).exists())
+
+        # Reject with reason removes pending record and writes AuditLog
+        r_ok = self.client.post(
+            reverse("api_toggle_student", args=[self.session.id]),
+            data=json.dumps({"roll": self.s1.s_roll, "status": "reject_flag", "reason": "Confirmed proxy attempt"}),
+            content_type="application/json",
+        )
+        self.assertEqual(r_ok.status_code, 200)
+        self.assertFalse(AttendanceRecord.objects.filter(session=self.session, student=self.s1).exists())
+        log = AuditLog.objects.filter(action="record.rejected_flag", target=f"{self.course.code}:{self.s1.s_roll}").first()
+        self.assertIsNotNone(log)
+        self.assertIn("Confirmed proxy attempt", log.details)

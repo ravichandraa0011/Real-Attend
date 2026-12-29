@@ -1179,6 +1179,13 @@ def api_toggle_student(request, session_id):
         existing.marked_by = request.user.username
         existing.save(update_fields=["status", "marked_by"])
         action = "confirmed"
+    elif desired == "reject_flag":
+        if not existing:
+            return JsonResponse({"error": "No pending record to reject."}, status=404)
+        if not reason:
+            return JsonResponse({"error": "A reason is required to reject a flagged check-in."}, status=400)
+        existing.delete()
+        action = "rejected_flag"
     elif desired in (AttendanceRecord.STATUS_PRESENT, AttendanceRecord.STATUS_LATE):
         if existing:
             existing.status = desired
