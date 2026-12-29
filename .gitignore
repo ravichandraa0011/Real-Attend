@@ -14,6 +14,7 @@ db.sqlite3-journal
 local_settings.py
 staticfiles/
 media/
+FacultyView/static/FacultyView/qrcode.png
 
 # Environment & secrets
 .env
