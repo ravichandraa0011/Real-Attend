@@ -402,7 +402,7 @@ def faculty_dashboard(request):
             "recent_sessions": recent_sessions,
             "total_students": Student.objects.filter(is_active=True).count(),
             "total_sessions": AttendanceSession.objects.filter(is_deleted=False).count(),
-            "can_simulate": bool(settings.DEBUG or request.user.is_superuser),
+            "can_simulate": bool(getattr(settings, "DEMO_MODE", False)),
             "pending_approvals": FacultyApplication.objects.filter(status=FacultyApplication.STATUS_PENDING).count() if request.user.is_superuser else 0,
         },
     )
@@ -1110,8 +1110,8 @@ def api_delete_session(request, session_id):
 @require_POST
 def api_simulate_checkin(request, session_id):
     """Demo-only live check-in simulator (clean QR scan or shared-device proxy alert)."""
-    if not (settings.DEBUG or request.user.is_superuser):
-        return JsonResponse({"error": "Demo simulator is available only in local demo mode or for superusers."}, status=403)
+    if not getattr(settings, "DEMO_MODE", False):
+        return JsonResponse({"error": "Demo simulator is available only when DEMO_MODE is enabled."}, status=403)
     session = _get_active_or_latest_session(session_id)
     if not user_owns_session(request.user, session):
         return JsonResponse({"error": "Forbidden."}, status=403)

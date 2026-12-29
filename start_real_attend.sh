@@ -17,7 +17,8 @@ if ! "${PYTHON_BIN}" -c "import django, qrcode, PIL" >/dev/null 2>&1; then
 fi
 
 export DJANGO_DEBUG="${DJANGO_DEBUG:-True}"
-export DEMO_MODE="${DEMO_MODE:-False}"
+# Local demo simulator enabled strictly on local launcher only
+export DEMO_MODE="${DEMO_MODE:-True}"
 export DJANGO_SESSION_COOKIE_SECURE="${DJANGO_SESSION_COOKIE_SECURE:-False}"
 export DJANGO_CSRF_COOKIE_SECURE="${DJANGO_CSRF_COOKIE_SECURE:-False}"
 export DJANGO_USE_LOCMEM_CACHE="${DJANGO_USE_LOCMEM_CACHE:-False}"

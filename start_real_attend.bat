@@ -17,7 +17,8 @@ if errorlevel 1 (
 )
 
 set DJANGO_DEBUG=True
-set DEMO_MODE=False
+REM Local demo simulator enabled strictly on local launcher only
+set DEMO_MODE=True
 set DJANGO_SESSION_COOKIE_SECURE=False
 set DJANGO_CSRF_COOKIE_SECURE=False
 set DJANGO_USE_LOCMEM_CACHE=False

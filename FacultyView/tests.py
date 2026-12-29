@@ -823,9 +823,11 @@ class HardenedAttendancePlatformTests(TestCase):
     def test_reopen_requires_reason_and_simulate_api_works(self):
         from django.test import override_settings
 
+        # Even a superuser MUST get 403 when DEMO_MODE=False
+        self.faculty.is_superuser = True
+        self.faculty.save(update_fields=["is_superuser"])
         self.client.force_login(self.faculty)
-        # Blocked when DEBUG=False and non-superuser
-        with override_settings(DEBUG=False):
+        with override_settings(DEMO_MODE=False, DEBUG=True):
             r_blocked = self.client.post(
                 reverse("api_simulate_checkin", args=[self.session.id]),
                 data='{"mode":"proxy"}',
@@ -833,8 +835,8 @@ class HardenedAttendancePlatformTests(TestCase):
             )
             self.assertEqual(r_blocked.status_code, 403)
 
-        # Allowed in local demo mode (DEBUG=True)
-        with override_settings(DEBUG=True):
+        # Allowed strictly when DEMO_MODE=True
+        with override_settings(DEMO_MODE=True):
             r_sim = self.client.post(
                 reverse("api_simulate_checkin", args=[self.session.id]),
                 data='{"mode":"proxy"}',
