@@ -1165,6 +1165,7 @@ def api_toggle_student(request, session_id):
 
     roll = str(payload.get("roll", "")).strip().upper()
     desired = str(payload.get("status", "")).strip().lower()
+    reason = str(payload.get("reason", "")).strip()[:160]
     student = session.course.eligible_students().filter(s_roll=roll).first()
     if not student:
         return JsonResponse({"error": "Student does not belong to this course cohort."}, status=400)
@@ -1213,7 +1214,8 @@ def api_toggle_student(request, session_id):
         action = "marked"
 
     after = session.present_count
-    log_audit(request, f"record.{action}", f"{session.course.code}:{roll}", f"before={before} after={after}")
+    details = f"before={before} after={after}" + (f" reason={reason}" if reason else "")
+    log_audit(request, f"record.{action}", f"{session.course.code}:{roll}", details)
     return JsonResponse({"ok": True, "action": action, "state": serialize_session_state(request, session)})
 
 

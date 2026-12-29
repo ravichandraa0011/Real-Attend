@@ -873,3 +873,94 @@ class HardenedAttendancePlatformTests(TestCase):
         with override_settings(DEBUG=False):
             with self.assertRaises(CommandError):
                 call_command("seed_university", "--demo-fixed")
+
+    # ------------------------------------------------------------------
+    # Reconciliation & Gate Regression Tests
+    # ------------------------------------------------------------------
+
+    def test_projector_responds_under_two_seconds(self):
+        import time
+
+        self.client.force_login(self.faculty)
+        t0 = time.perf_counter()
+        r = self.client.get(reverse("projector_view", args=[self.session.id]), HTTP_HOST="127.0.0.1:8080")
+        elapsed = time.perf_counter() - t0
+        self.assertEqual(r.status_code, 200)
+        self.assertLess(elapsed, 2.0, f"Projector view took {elapsed:.3f}s (> 2.0s)")
+
+    def test_create_demo_accounts_three_non_superuser_faculty_and_backup_403(self):
+        from django.core.management import call_command
+        from django.test import override_settings
+
+        User = get_user_model()
+        env_patch = {
+            "DEMO_HOD_PASSWORD": "TestOnly-Hod-Password-1!",
+            "DEMO_PROF1_PASSWORD": "TestOnly-Prof1-Password-1!",
+            "DEMO_PROF2_PASSWORD": "TestOnly-Prof2-Password-1!",
+        }
+        import os
+        old = {k: os.environ.get(k) for k in env_patch}
+        os.environ.update(env_patch)
+        try:
+            with override_settings(DEBUG=False):
+                call_command("create_demo_accounts", "--skip-students")
+        finally:
+            for k, v in old.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
+
+        names = ["hod.cse", "prof.rajeshwari", "prof.kavitha"]
+        for uname in names:
+            u = User.objects.get(username=uname)
+            self.assertTrue(u.is_staff)
+            self.assertFalse(u.is_superuser, f"{uname} must NOT be superuser")
+            self.client.force_login(u)
+            self.assertEqual(self.client.get(reverse("faculty_view"), HTTP_HOST="127.0.0.1:8080").status_code, 200)
+            self.assertEqual(self.client.get(reverse("api_backup_json"), HTTP_HOST="127.0.0.1:8080").status_code, 403)
+
+    def test_demo_mode_false_hides_demo_card(self):
+        from django.test import override_settings
+
+        with override_settings(DEMO_MODE=False):
+            r_fac = self.client.get(reverse("login"))
+            self.assertEqual(r_fac.status_code, 200)
+            self.assertNotContains(r_fac, "Local Demo Mode Active")
+            r_stu = self.client.get(reverse("student_login"))
+            self.assertEqual(r_stu.status_code, 200)
+            self.assertNotContains(r_stu, "Local Demo Mode Active")
+            self.assertEqual(self.client.get(reverse("student_login_alias")).status_code, 200)
+
+    def test_student_scope_only_sees_own_records_and_anon_redirects(self):
+        User = get_user_model()
+        u1 = User.objects.create_user(username="stu_scope_1", password="pw", is_staff=False)
+        self.s1.user = u1
+        self.s1.save(update_fields=["user"])
+
+        # Anonymous redirects
+        self.assertEqual(self.client.get(reverse("my_attendance")).status_code, 302)
+        self.assertEqual(self.client.get(reverse("submit_leave")).status_code, 302)
+
+        # Logged-in student trying ?usn=<other student> only sees their OWN profile
+        self.client.force_login(u1)
+        r = self.client.get(f"{reverse('my_attendance')}?usn={self.s2.s_roll}")
+        self.assertEqual(r.status_code, 200)
+        self.assertContains(r, self.s1.s_roll)
+        self.assertNotContains(r, self.s2.full_name)
+
+    def test_manual_toggle_records_reason_and_before_after_in_audit(self):
+        from FacultyView.models import AuditLog
+
+        self.client.force_login(self.faculty)
+        r = self.client.post(
+            reverse("api_toggle_student", args=[self.session.id]),
+            data=json.dumps({"roll": self.s1.s_roll, "status": "present", "reason": "Verified ID card in class"}),
+            content_type="application/json",
+        )
+        self.assertEqual(r.status_code, 200)
+        entry = AuditLog.objects.filter(target=f"{self.course.code}:{self.s1.s_roll}").first()
+        self.assertIsNotNone(entry)
+        self.assertIn("before=0", entry.details)
+        self.assertIn("after=1", entry.details)
+        self.assertIn("Verified ID card in class", entry.details)
