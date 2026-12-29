@@ -360,9 +360,15 @@ This creates **180 Sharnbasva University CSE students (`SG23CSE001`–`SG23CSE18
 python manage.py runserver 0.0.0.0:8080
 ```
 
-Open **`http://localhost:8080`** and sign in at `/login/` using the credentials configured via environment variables (`SEED_FACULTY_PASSWORD`, `SEED_ADMIN_PASSWORD`, `SEED_LECTURER_PASSWORD`).
+Open **`http://localhost:8080`** and sign in at `/login/`. To create the 3 non-superuser demo faculty accounts and linked student logins locally, run:
 
-> **Security note:** Never commit real passwords or `db.sqlite3` to version control. Always set passwords via environment variables or `python manage.py changepassword <username>`.
+```bash
+python manage.py create_demo_accounts
+```
+
+Generated credentials are written only to the gitignored `local_secrets/` directory (`local_secrets/DEMO_CREDENTIALS.md`).
+
+> **Security note:** Never commit real passwords, `local_secrets/`, or `db.sqlite3` to version control. Always set production passwords via environment variables or `python manage.py changepassword <username>`.
 
 ### Windows Firewall (For Campus Wi-Fi Scanning)
 
@@ -383,7 +389,12 @@ To let smartphones on the same Wi-Fi scan and connect, allow inbound **TCP port 
 | `/roster/export-shortage/` | Faculty | Export Excel-safe CSV of all students below 75% attendance |
 | `/sessions/<session_id>/report/` | Faculty | Printable official Sharnbasva University attendance register |
 | `/checkin/<token>/` | Public (Token) | Mobile-first student QR check-in page |
-| `/receipt/<uuid>/` | Public (UUID) | Unguessable verified attendance confirmation receipt |
+| `/receipt/<uuid>/` | Public (UUID) | Privacy-minimized confirmation receipt (`Course`, `Status`, `Recorded`, `Receipt Ref`; shows `Pending Faculty Review` when flagged) |
+| `/student/` | Public | Student Portal Hub (3-step scan guide, live class banner & links) |
+| `/student/login/` | Public | Student sign-in alias (also available at `/student-login/`) |
+| `/student/register/` | Public | Self-service student registration with optional live camera photo |
+| `/faculty/register/` | Public | Faculty registration form (queued as pending until superuser approval) |
+| `/approvals/` | Superuser | Faculty registration approval queue with course assignment |
 | `/analytics/` | Faculty | Risk tiers, Day×Time absenteeism heatmap, course benchmarks, advising log & proxy anomaly scores |
 | `/alerts/` | Faculty | At-risk student outreach queue, SMS draft copy & email dispatch |
 | `/system/` | Faculty | Live System Diagnostics, runtime telemetry, Security Control Matrix & Linux stack topology |

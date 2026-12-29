@@ -416,9 +416,13 @@ Implemented in `FacultyView/utils.py` (`attendance_recovery_plan`), where $A$ = 
 | `/audit/` | Faculty | Immutable institutional audit log |
 | `/students/<USN>/notice/` | Faculty | Printable A4 shortage notice / eligibility letter |
 | `/sessions/<uuid:session_id>/report/` | Faculty | Printable A4 official attendance register |
-| `/student-login/` | Public | Student sign-in portal |
-| `/checkin/<token>/` | Public | Mobile QR check-in page (PIN + optional GPS) |
-| `/receipt/<uuid:receipt_code>/` | Public | Privacy-minimized UUID attendance receipt (`Course`, `Status`, `Recorded`, `Receipt Ref`) |
+| `/student-login/` | Public | Student sign-in portal (also aliased at `/student/login/`) |
+| `/student/` | Public | Student Portal Hub (scan guide, live class banner, portal links) |
+| `/student/register/` | Public | Self-service student registration with optional browser camera photo |
+| `/faculty/register/` | Public | Faculty registration form queued for superuser approval |
+| `/approvals/` | Superuser | HoD/Admin approval queue for pending faculty registrations |
+| `/checkin/<token>/` | Public | Mobile QR check-in page (PIN + optional GPS + optional live photo) |
+| `/receipt/<uuid:receipt_code>/` | Public | Privacy-minimized UUID attendance receipt (`Course`, `Status` — showing `Pending Faculty Review` when `status == "pending"`, `Recorded` timestamp, and `Receipt Ref` `SU-XXXXXXXX`) |
 | `/my-attendance/` | Student / Faculty | Authenticated self-lookup + Recovery Path visualization |
 | `/scan/` | Public | In-browser camera QR scanner (same-origin `/checkin/` guard) |
 | `/leave/` | Student / Faculty | Authenticated Leave / OD submission form with progress & reference ID |
@@ -495,14 +499,12 @@ Real-Attend/
 ## 11. Seeded Data & All Login Credentials
 
 ### User Accounts
-Accounts are provisioned exclusively from environment variables (`SEED_FACULTY_PASSWORD`, `SEED_ADMIN_PASSWORD`, `SEED_LECTURER_PASSWORD`, and optional `SEED_STUDENT_PASSWORD`). No hardcoded credentials are stored in source control.
+Run `python manage.py create_demo_accounts`; see gitignored `local_secrets/` (`local_secrets/DEMO_CREDENTIALS.md`) for generated local passwords. No real passwords are stored in source control.
 
-- **Faculty / Superuser** (`faculty`): Full Console + Backup JSON + Django Admin.
-- **University Admin** (`admin`): Full Console + Backup JSON + Django Admin.
-- **Lecturer** (`lecturer`): Scoped to owned courses only (no superuser privileges).
-- **Students (`SG23CSE001`–`SG23CSE180`)**: Authenticate via `/student-login/` for `/my-attendance/` and `/leave/`, and check in via rotating QR + classroom PIN in class.
+- **3 Demo Faculty Accounts** (`hod.cse`, `prof.rajeshwari`, `prof.kavitha`): all provisioned with `is_staff=True` and `is_superuser=False` (least privilege — denied `403` on `/api/backup/json/`).
+- **Students (`SG23CSE001`–`SG23CSE180`)**: Authenticate via `/student-login/` (or `/student/login/`) for `/my-attendance/` and `/leave/`, and check in via rotating QR + classroom PIN in class.
 
-> Always rotate credentials using `python manage.py changepassword <username>` or environment variables.
+> Always rotate production credentials using `python manage.py changepassword <username>` or environment variables (`DEMO_HOD_PASSWORD`, `DEMO_PROF1_PASSWORD`, `DEMO_PROF2_PASSWORD`).
 
 ### Seeded Academic Dataset
 - **180 CSE Students (`SG23CSE001`–`SG23CSE180`)** — Section A (`001–060`), Section B (`061–120`), Section C (`121–180`).
