@@ -22,7 +22,7 @@
       <div class="kpi-label">Security Posture</div>
       <div class="kpi-value {% if passed_checks >= 8 %}success{% else %}warning{% endif %}">{{ passed_checks }}/{{ total_checks }}</div>
       <div class="progress-track">
-        <div class="progress-fill {% if passed_checks < 6 %}danger{% elif passed_checks < 8 %}warning{% endif %}" style="width: {{ score_pct }}%"></div>
+        <div class="progress-fill {% if passed_checks < 6 %}danger{% elif passed_checks < 8 %}warning{% endif %}" data-width="{{ score_pct }}"></div>
       </div>
     </div>
     <div class="kpi-card">

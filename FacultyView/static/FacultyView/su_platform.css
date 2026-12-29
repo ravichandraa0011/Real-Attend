@@ -3210,3 +3210,519 @@ tr.alert-warning td:first-child { box-shadow: inset 3px 0 0 #F59E0B; }
 @media (max-width: 680px) {
   .pill-seg-btn { min-height: 44px; font-size: 12px; }
 }
+
+/* ==========================================================================
+   V5 Exam Edition — GPU Motion, Dark-Mode Contrast, Portals & Selfie Capture
+   ========================================================================== */
+
+[data-theme="dark"] {
+  --su-surface-elevated: #122645;
+  --su-royal: #1D5699;
+  --su-gold-text: #E8B84B;
+}
+[data-theme="dark"] #dashRoomCount {
+  color: var(--su-gold-text) !important;
+}
+
+/* Ensure HTML [hidden] always wins over .btn { display: inline-flex } */
+[hidden] { display: none !important; }
+
+/* 1. Rotating Conic-Gradient Gold Border Ring (QR Plate stays 100% stationary) */
+.qr-ring-shell {
+  position: relative;
+  display: inline-block;
+  padding: 4px;
+  border-radius: 20px;
+  overflow: hidden;
+  background: var(--su-border-strong);
+  box-shadow: 0 14px 32px -18px rgba(11, 37, 69, 0.35);
+}
+.qr-ring-shell::before {
+  content: "";
+  position: absolute;
+  inset: -65%;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg,
+    var(--su-gold) 48deg,
+    #FDE68A 72deg,
+    transparent 125deg,
+    var(--su-royal) 210deg,
+    var(--su-gold-bright) 275deg,
+    transparent 330deg
+  );
+  animation: qrRingSpin 6.5s linear infinite;
+  pointer-events: none;
+}
+.qr-ring-shell.is-closed::before {
+  animation: none;
+  opacity: 0.25;
+}
+.qr-ring-shell > .qr-viewfinder {
+  position: relative;
+  z-index: 1;
+  background: #FFFFFF;
+  margin: 0;
+  border-radius: 16px;
+}
+@keyframes qrRingSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+/* 2. Crest & Gold Button Sheen Sweep (GPU transform only) */
+.crest-shine {
+  position: relative;
+  display: inline-flex;
+  overflow: hidden;
+  border-radius: 10px;
+}
+.crest-shine::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(115deg, transparent 28%, rgba(255, 255, 255, 0.45) 50%, transparent 72%);
+  transform: translateX(-130%);
+  animation: crestSweep 6s var(--ease-out) infinite;
+  pointer-events: none;
+}
+@keyframes crestSweep {
+  0%, 72% { transform: translateX(-130%); }
+  92%, 100% { transform: translateX(130%); }
+}
+
+.btn-gold::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(115deg, transparent 30%, rgba(255, 255, 255, 0.35) 50%, transparent 70%);
+  transform: translateX(-130%);
+  transition: transform 520ms var(--ease-out);
+  pointer-events: none;
+}
+.btn-gold:hover:not(:disabled)::after {
+  transform: translateX(130%);
+}
+
+/* 3. GPU Pulse Ring on Live Dot */
+.live-dot {
+  position: relative;
+}
+.live-pill:not(.ended) .live-dot::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border-radius: 999px;
+  border: 1.5px solid currentColor;
+  opacity: 0;
+  animation: gpuPulseRing 2s ease-out infinite;
+  pointer-events: none;
+}
+@keyframes gpuPulseRing {
+  0% { transform: scale(0.7); opacity: 0.7; }
+  100% { transform: scale(2.1); opacity: 0; }
+}
+
+/* 4. Subtle 3D Tilt Card & Overflow Separator */
+.tilt-card {
+  transition: transform 240ms var(--ease-out), border-color 180ms var(--ease-out), box-shadow 220ms var(--ease-out);
+  will-change: transform;
+}
+.overflow-sep {
+  height: 1px;
+  background: var(--su-border);
+  margin: 5px 0;
+}
+
+/* 5. Shortage Notice Headings (removes inline Django template CSS) */
+.notice-heading-shortage { color: var(--su-danger); }
+.notice-heading-ok { color: var(--su-success); }
+
+/* 6. Student Portal Hub */
+.portal-body {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background:
+    radial-gradient(ellipse 75% 420px at 50% -130px, rgba(200, 150, 46, 0.12), transparent 68%),
+    radial-gradient(ellipse 65% 440px at 10% -90px, rgba(19, 64, 116, 0.12), transparent 68%),
+    var(--su-canvas);
+}
+.portal-main {
+  flex: 1;
+}
+.portal-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(280px, 0.9fr);
+  gap: 32px;
+  padding: 36px;
+  border-radius: 22px;
+  background: linear-gradient(145deg, #0B2545 0%, #071A33 100%);
+  color: #FFFFFF;
+  border: 1px solid rgba(223, 168, 57, 0.3);
+  box-shadow: 0 24px 54px -22px rgba(7, 26, 51, 0.55);
+}
+.portal-kicker {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #FDE68A;
+  background: rgba(223, 168, 57, 0.14);
+  border: 1px solid rgba(223, 168, 57, 0.4);
+}
+.portal-hero h1 {
+  margin: 14px 0 10px;
+  font-size: clamp(26px, 3vw, 38px);
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+  color: #FFFFFF;
+}
+.portal-lead {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.62;
+  color: rgba(255, 255, 255, 0.8);
+  max-width: 56ch;
+}
+.portal-cta-row {
+  margin-top: 22px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.portal-hero .btn-outline {
+  color: #FFFFFF;
+  border-color: rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.08);
+}
+.portal-hero .btn-outline:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+.portal-steps-card {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 16px;
+  padding: 20px 22px;
+}
+.portal-steps-card .panel-title {
+  color: #FDE68A;
+  font-size: 14px;
+  margin-bottom: 14px;
+}
+.portal-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.portal-steps li {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+.step-num {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: #DFA839;
+  color: #071A33;
+  font-weight: 800;
+  font-size: 13px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.portal-steps strong {
+  display: block;
+  font-size: 13.5px;
+  color: #FFFFFF;
+}
+.portal-steps li > div > span {
+  display: block;
+  font-size: 12.5px;
+  color: rgba(255, 255, 255, 0.72);
+  margin-top: 2px;
+}
+.portal-live-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.portal-live-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--su-surface-subtle);
+  border: 1px solid var(--su-border);
+}
+.portal-grid {
+  margin-top: 20px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+.portal-tile {
+  padding: 20px;
+  text-decoration: none;
+  color: inherit;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.portal-tile:hover {
+  border-color: var(--su-gold);
+}
+.portal-tile h2 {
+  margin: 4px 0 0;
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--su-ink);
+}
+.portal-tile p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--su-muted);
+}
+.tile-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  background: var(--su-info-bg);
+  color: var(--su-info);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.tile-icon.gold {
+  background: var(--su-gold-soft);
+  color: var(--su-gold-text);
+}
+.tile-icon.success {
+  background: var(--su-success-bg);
+  color: var(--su-success);
+}
+.portal-demo-note {
+  margin-top: 18px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: var(--su-surface);
+  border: 1px dashed var(--su-gold);
+  font-size: 12.5px;
+  color: var(--su-ink-secondary);
+}
+.portal-demo-note a {
+  color: var(--su-gold-text);
+  font-weight: 700;
+}
+
+/* 7. Registration Cards & Free Browser Selfie Capture Widget */
+.auth-split-wrap {
+  flex: 1;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 28px;
+  padding-bottom: 48px;
+}
+.auth-form-card {
+  width: 100%;
+  max-width: 680px;
+}
+.auth-heading {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  color: var(--su-ink);
+}
+.form-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.selfie-box {
+  margin-top: 12px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--su-surface-subtle);
+  border: 1px solid var(--su-border);
+}
+.selfie-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 10px;
+}
+.selfie-head strong {
+  font-size: 13px;
+  color: var(--su-ink);
+}
+.selfie-stage {
+  position: relative;
+  width: 100%;
+  max-width: 320px;
+  aspect-ratio: 4 / 3;
+  margin: 0 auto 12px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #0B2545;
+  border: 1.5px solid var(--su-border-strong);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.selfie-stage.compact {
+  max-width: 240px;
+}
+.selfie-stage video,
+.selfie-stage img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.selfie-placeholder {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.72);
+  padding: 12px;
+  text-align: center;
+}
+.selfie-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+.selfie-upload-lbl {
+  cursor: pointer;
+}
+.selfie-status {
+  margin-top: 8px;
+  font-size: 12px;
+  text-align: center;
+  color: var(--su-muted);
+  min-height: 16px;
+}
+.selfie-status[data-kind="ok"] { color: var(--su-success); font-weight: 600; }
+.selfie-status[data-kind="warn"] { color: var(--su-warning); font-weight: 600; }
+.selfie-status[data-kind="err"] { color: var(--su-danger); font-weight: 700; }
+.auth-submit-row { margin-top: 16px; }
+.auth-alt-line {
+  margin: 14px 0 0;
+  text-align: center;
+  font-size: 13px;
+  color: var(--su-muted);
+}
+.auth-alt-line a { color: var(--su-gold-text); font-weight: 700; }
+.confirm-state { text-align: center; padding: 18px 8px; }
+.confirm-circle {
+  width: 56px;
+  height: 56px;
+  margin: 0 auto 12px;
+  border-radius: 50%;
+  background: var(--su-success-bg);
+  color: var(--su-success);
+  border: 2px solid var(--su-success);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* 8. Approvals Table & Side-by-Side Photo Verification Modal */
+.table-thumb {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  object-fit: cover;
+  border: 1.5px solid var(--su-gold);
+  flex-shrink: 0;
+}
+.approval-inline-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.approval-course-select {
+  min-width: 170px;
+  padding: 4px 6px;
+  border-radius: 8px;
+  border: 1px solid var(--su-border-strong);
+  background: var(--su-surface);
+  color: var(--su-ink);
+  font-size: 12px;
+}
+.photo-compare-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+.photo-compare-slot {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border-radius: 12px;
+  background: var(--su-surface-subtle);
+  border: 1px solid var(--su-border);
+  text-align: center;
+}
+.photo-compare-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--su-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.photo-compare-slot img {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: 8px;
+  border: 1px solid var(--su-border-strong);
+}
+.photo-compare-empty {
+  aspect-ratio: 4 / 3;
+  border-radius: 8px;
+  border: 1px dashed var(--su-border-strong);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  color: var(--su-muted);
+  padding: 10px;
+}
+
+@media (max-width: 960px) {
+  .portal-hero { grid-template-columns: 1fr; padding: 24px; }
+  .portal-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 600px) {
+  .portal-body { overflow-x: clip; max-width: 100%; }
+  .portal-body .unav-inner { padding: 0 14px; gap: 8px; }
+  .portal-body .unav-brand-copy span { display: none; }
+  .portal-body .unav-actions { gap: 6px; }
+  .portal-body .unav-actions .btn-outline { display: none; }
+  .portal-hero { padding: 20px; }
+  .portal-grid { grid-template-columns: 1fr; }
+  .form-grid-3 { grid-template-columns: 1fr; }
+  .photo-compare-grid { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .qr-ring-shell::before,
+  .crest-shine::after,
+  .live-pill:not(.ended) .live-dot::after {
+    animation: none !important;
+  }
+  .tilt-card { transform: none !important; }
+}

@@ -86,7 +86,10 @@
   <body>
     <header>
       <strong>{{ institution_name }} — QR Scanner</strong>
-      <a href="{% url 'my_attendance' %}">My Attendance</a>
+      <div style="display:flex; gap:8px;">
+        <a href="{% url 'student_portal' %}">Student Hub</a>
+        <a href="{% url 'my_attendance' %}">My Attendance</a>
+      </div>
     </header>
     <main>
       <h1 style="margin:0; font-size:20px; font-weight:800; letter-spacing:-0.02em; text-align:center;">{{ ui_strings.scanner_heading }}</h1>
@@ -96,10 +99,10 @@
       </div>
       <div class="status-text" id="scanStatus" role="status" aria-live="polite">Requesting camera access…</div>
       <form class="manual-box" id="manualForm">
-        <input type="url" id="manualUrl" aria-label="Check-in URL" placeholder="Or paste check-in URL…" />
+        <input type="text" id="manualUrl" aria-label="Check-in URL or token" placeholder="Paste check-in link, /checkin/..., or token" autocomplete="off" />
         <button type="submit">Go</button>
       </form>
     </main>
-    <script src="{% static 'FacultyView/js/scanner.js' %}?v=1.0" defer></script>
+    <script src="{% static 'FacultyView/js/scanner.js' %}?v=1.1" defer></script>
   </body>
 </html>

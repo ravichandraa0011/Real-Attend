@@ -116,13 +116,13 @@
           {% if request.user.is_staff %}
             <div class="field">
               <label for="usn">Student USN</label>
-              <input type="text" id="usn" name="usn" placeholder="e.g., SG23CSE001" style="text-transform:uppercase;" required />
+              <input type="text" id="usn" name="usn" value="{{ form.usn }}" placeholder="e.g., SG23CSE001" style="text-transform:uppercase;" required />
             </div>
           {% endif %}
           <div class="field">
             <label for="category">Category</label>
             <select id="category" name="category" aria-describedby="catDesc">
-              {% for val, label in categories %}<option value="{{ val }}">{{ label }}</option>{% endfor %}
+              {% for val, label in categories %}<option value="{{ val }}" {% if form.category == val %}selected{% endif %}>{{ label }}</option>{% endfor %}
             </select>
             <div class="cat-desc" id="catDesc">Choose the option that best matches your absence so faculty can review it faster.</div>
           </div>
@@ -134,20 +134,20 @@
           </div>
           <div class="field">
             <label for="leave_date">Date</label>
-            <input type="date" id="leave_date" name="leave_date" value="{{ today }}" required />
+            <input type="date" id="leave_date" name="leave_date" value="{{ form.leave_date|default:today }}" required />
           </div>
           <div class="field">
             <label for="session_id">Specific Session (optional)</label>
             <select id="session_id" name="session_id">
               <option value="">General (entire day)</option>
               {% for s in recent_sessions %}
-                <option value="{{ s.id }}">{{ s.course.code }} — {{ s.room }} ({{ s.started_at|date:"d M, H:i" }})</option>
+                <option value="{{ s.id }}" {% if form.session_id == s.id|stringformat:"s" %}selected{% endif %}>{{ s.course.code }} — {{ s.room }} ({{ s.started_at|date:"d M, H:i" }})</option>
               {% endfor %}
             </select>
           </div>
           <div class="field">
             <label for="reason">Reason / Supporting Details</label>
-            <textarea id="reason" name="reason" rows="3" placeholder="e.g., Represented Sharnbasva University at Smart India Hackathon" required></textarea>
+            <textarea id="reason" name="reason" rows="3" placeholder="e.g., Represented Sharnbasva University at Smart India Hackathon" required>{{ form.reason }}</textarea>
           </div>
           <div class="upload-progress" id="uploadProgress" aria-live="polite">
             <div class="upload-progress-track"><div class="upload-progress-fill" id="uploadProgressFill"></div></div>
@@ -158,6 +158,6 @@
         {% endif %}
       </div>
     </main>
-    <script src="{% static 'FacultyView/js/leave-submit.js' %}?v=1.0" defer></script>
+    <script src="{% static 'FacultyView/js/leave-submit.js' %}?v=1.1" defer></script>
   </body>
 </html>

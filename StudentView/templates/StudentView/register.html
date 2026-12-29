@@ -1,0 +1,142 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0B2545" />
+    <title>Student Registration — {{ institution_name }}</title>
+    <link rel="preload" href="{% static 'FacultyView/fonts/PlusJakartaSans-latin.woff2' %}" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="{% static 'FacultyView/fonts.css' %}?v=1.0" />
+    <link rel="stylesheet" href="{% static 'FacultyView/su_platform.css' %}?v=5.0" />
+    <script src="{% static 'FacultyView/js/theme-init.js' %}?v=1.0"></script>
+  </head>
+  <body class="portal-body">
+    <header class="unav">
+      <div class="unav-inner">
+        <a href="{% url 'student_portal' %}" class="unav-brand">
+          <div class="unav-brand-copy">
+            <strong>Real-Attend Student</strong>
+            <span>{{ institution_name }}</span>
+          </div>
+        </a>
+        <div class="unav-actions">
+          <a href="{% url 'student_login' %}" class="btn btn-outline btn-sm">Sign In</a>
+          <button type="button" class="unav-icon-btn" id="themeToggleBtn" aria-label="Toggle dark mode"><span id="themeIcon">&#9790;</span></button>
+        </div>
+      </div>
+    </header>
+
+    <main class="page-container auth-split-wrap">
+      <section class="panel auth-form-card">
+        <div class="panel-header">
+          <div>
+            <h1 class="auth-heading">Student Registration</h1>
+            <p class="student-meta" style="margin-top:4px;">Create your account &amp; optionally capture your free reference verification photo.</p>
+          </div>
+        </div>
+        <div class="panel-body">
+          {% if error %}
+            <div class="alert alert-error" role="alert">{{ error }}</div>
+          {% endif %}
+          <form method="POST" enctype="multipart/form-data">
+            {% csrf_token %}
+            <div class="form-grid">
+              <div class="field">
+                <label for="id_usn">USN (University Seat Number)</label>
+                <input type="text" id="id_usn" name="usn" value="{{ form.usn }}" placeholder="e.g., SG23CSE181" style="text-transform:uppercase;" required />
+              </div>
+              <div class="field">
+                <label for="id_email">Institutional Email</label>
+                <input type="email" id="id_email" name="email" value="{{ form.email }}" placeholder="name@sharnbasvauniversity.edu.in" />
+              </div>
+            </div>
+
+            <div class="form-grid">
+              <div class="field">
+                <label for="id_fname">First Name</label>
+                <input type="text" id="id_fname" name="first_name" value="{{ form.first_name }}" placeholder="e.g., Vinayak" required />
+              </div>
+              <div class="field">
+                <label for="id_lname">Last Name</label>
+                <input type="text" id="id_lname" name="last_name" value="{{ form.last_name }}" placeholder="e.g., Kulkarni" />
+              </div>
+            </div>
+
+            <div class="form-grid-3">
+              <div class="field">
+                <label for="id_branch">Department</label>
+                <select id="id_branch" name="branch_id" required>
+                  {% for b in branches %}
+                    <option value="{{ b.id }}" {% if form.branch_id == b.id|stringformat:"s" %}selected{% endif %}>{{ b.code }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+              <div class="field">
+                <label for="id_year">Year</label>
+                <select id="id_year" name="year_id" required>
+                  {% for y in years %}
+                    <option value="{{ y.id }}" {% if form.year_id == y.id|stringformat:"s" %}selected{% endif %}>Year {{ y.year }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+              <div class="field">
+                <label for="id_section">Section</label>
+                <select id="id_section" name="section_id" required>
+                  {% for s in sections %}
+                    <option value="{{ s.id }}" {% if form.section_id == s.id|stringformat:"s" %}selected{% endif %}>Sec {{ s.section }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+            </div>
+
+            <div class="form-grid">
+              <div class="field">
+                <label for="id_pw">Password (min 6 chars)</label>
+                <input type="password" id="id_pw" name="password" minlength="6" autocomplete="new-password" required />
+              </div>
+              <div class="field">
+                <label for="id_pw2">Confirm Password</label>
+                <input type="password" id="id_pw2" name="confirm_password" minlength="6" autocomplete="new-password" required />
+              </div>
+            </div>
+
+            <!-- Free Live Photo / Selfie Verification Capture -->
+            <div class="selfie-box" data-selfie-widget data-required="false">
+              <div class="selfie-head">
+                <strong>Live Reference Photo (Optional — Free Browser Camera)</strong>
+                <span class="student-meta">Stored privately &amp; shown only to your faculty for visual verification.</span>
+              </div>
+              <div class="selfie-stage">
+                <div class="selfie-placeholder" data-selfie-placeholder>No photo captured yet</div>
+                <video data-selfie-video autoplay playsinline muted hidden></video>
+                <canvas data-selfie-canvas hidden></canvas>
+                <img data-selfie-preview alt="Captured verification photo preview" hidden />
+              </div>
+              <input type="hidden" name="selfie_data" data-selfie-data />
+              <div class="selfie-actions">
+                <button type="button" class="btn btn-outline btn-sm" data-selfie-start>Open Camera</button>
+                <button type="button" class="btn btn-gold btn-sm" data-selfie-snap hidden>Capture Photo</button>
+                <button type="button" class="btn btn-outline btn-sm" data-selfie-flip hidden>Switch Camera</button>
+                <button type="button" class="btn btn-outline btn-sm" data-selfie-retake hidden>Retake</button>
+                <label class="btn btn-quiet btn-sm selfie-upload-lbl">
+                  Upload Photo
+                  <input type="file" name="photo" accept="image/jpeg,image/png,image/webp" data-selfie-file hidden />
+                </label>
+              </div>
+              <div class="selfie-status" data-selfie-status role="status" aria-live="polite"></div>
+            </div>
+
+            <div class="auth-submit-row">
+              <button type="submit" class="btn btn-gold" style="width:100%;">Create Student Account</button>
+            </div>
+          </form>
+          <p class="auth-alt-line">Already registered? <a href="{% url 'student_login' %}">Sign in with USN &rarr;</a></p>
+        </div>
+      </section>
+    </main>
+
+    <script src="{% static 'FacultyView/js/app-shell.js' %}?v=1.4" defer></script>
+    <script src="{% static 'FacultyView/js/selfie-capture.js' %}?v=1.0" defer></script>
+  </body>
+</html>

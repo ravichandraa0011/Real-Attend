@@ -636,3 +636,240 @@ class HardenedAttendancePlatformTests(TestCase):
         self.assertContains(r, "Nginx 1.27 Alpine")
         self.assertContains(r, "PostgreSQL 16 Alpine")
         self.assertContains(r, "Redis 7 Alpine")
+
+    # ------------------------------------------------------------------
+    # Exam Edition v3.0: Portals, Registration, Selfie, Security & Fixes
+    # ------------------------------------------------------------------
+
+    def _make_tiny_jpeg_bytes(self):
+        import io
+        from PIL import Image
+        buf = io.BytesIO()
+        Image.new("RGB", (80, 80), color=(11, 37, 69)).save(buf, format="JPEG")
+        return buf.getvalue()
+
+    def test_student_portal_and_self_registration_with_photo(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        # Portal hub loads publicly
+        r_portal = self.client.get(reverse("student_portal"))
+        self.assertEqual(r_portal.status_code, 200)
+        self.assertContains(r_portal, "Scan Classroom QR")
+
+        # Register a brand-new student with a sanitized JPEG photo
+        photo = SimpleUploadedFile("selfie.jpg", self._make_tiny_jpeg_bytes(), content_type="image/jpeg")
+        r = self.client.post(
+            reverse("student_register"),
+            {
+                "usn": "SG23CSE199",
+                "first_name": "Kiran",
+                "last_name": "Patil",
+                "email": "sg23cse199@sharnbasvauniversity.edu.in",
+                "branch_id": self.cse.id,
+                "year_id": self.year.id,
+                "section_id": self.section.id,
+                "password": "StudentPass!99",
+                "confirm_password": "StudentPass!99",
+                "photo": photo,
+            },
+        )
+        self.assertEqual(r.status_code, 302)
+        self.assertEqual(r["Location"], reverse("my_attendance"))
+        st = Student.objects.get(s_roll="SG23CSE199")
+        self.assertIsNotNone(st.user)
+        self.assertTrue(bool(st.profile_photo))
+
+        # Owning student can view their own photo with nosniff header
+        r_photo = self.client.get(reverse("serve_student_photo", args=[st.s_roll]))
+        self.assertEqual(r_photo.status_code, 200)
+        self.assertEqual(r_photo["X-Content-Type-Options"], "nosniff")
+        r_photo.close()
+
+        # Different student gets 403
+        User = get_user_model()
+        stranger = User.objects.create_user(username="stranger_stu", password="pw", is_staff=False)
+        self.client.force_login(stranger)
+        self.assertEqual(self.client.get(reverse("serve_student_photo", args=[st.s_roll])).status_code, 403)
+
+    def test_faculty_registration_requires_hod_approval(self):
+        from FacultyView.models import FacultyApplication
+
+        r = self.client.post(
+            reverse("faculty_register"),
+            {
+                "full_name": "Prof. Sneha Kulkarni",
+                "username": "prof.sneha",
+                "email": "sneha@sharnbasvauniversity.edu.in",
+                "department": "Computer Science & Engineering",
+                "designation": "Assistant Professor",
+                "employee_id": "SU-CSE-099",
+                "password": "StrongFacPass!2026",
+                "confirm_password": "StrongFacPass!2026",
+            },
+        )
+        self.assertEqual(r.status_code, 200)
+        self.assertContains(r, "Application Submitted")
+        app = FacultyApplication.objects.get(user__username="prof.sneha")
+        self.assertFalse(app.user.is_staff)
+        self.assertEqual(app.status, FacultyApplication.STATUS_PENDING)
+
+        # Pending faculty cannot sign into faculty console
+        r_login = self.client.post(
+            reverse("login"),
+            {"username": "prof.sneha", "password": "StrongFacPass!2026"},
+        )
+        self.assertEqual(r_login.status_code, 200)
+        self.assertContains(r_login, "Invalid faculty credentials")
+
+        # Superuser approves application and assigns course
+        self.faculty.is_superuser = True
+        self.faculty.save(update_fields=["is_superuser"])
+        self.client.force_login(self.faculty)
+        r_app = self.client.post(
+            reverse("faculty_approvals"),
+            {"application_id": str(app.id), "decision": "approved", "course_ids": [str(self.course.id)]},
+        )
+        self.assertEqual(r_app.status_code, 200)
+        app.refresh_from_db()
+        app.user.refresh_from_db()
+        self.assertEqual(app.status, FacultyApplication.STATUS_APPROVED)
+        self.assertTrue(app.user.is_staff)
+
+    def test_forced_qr_rotation_increments_epoch_and_invalidates_old_token(self):
+        old_token = self.session.qr_token
+        old_epoch = self.session.token_epoch
+        self.assertTrue(self.session.is_token_valid(old_token))
+
+        self.session.refresh_token_if_needed(force=True)
+        self.assertEqual(self.session.token_epoch, old_epoch + 1)
+        self.assertNotEqual(self.session.qr_token, old_token)
+        # Immediately accepted during short grace window
+        self.assertTrue(self.session.is_token_valid(old_token, grace_seconds=12))
+        # Rejected once grace window expires
+        self.session.token_rotated_at = timezone.now() - timedelta(seconds=30)
+        self.session.save(update_fields=["token_rotated_at"])
+        self.assertFalse(self.session.is_token_valid(old_token, grace_seconds=12))
+        self.assertTrue(self.session.is_token_valid(self.session.qr_token))
+
+    def test_gps_nan_inf_and_out_of_range_blocked(self):
+        self.session.enable_geofence = True
+        self.session.enforce_geofence = True
+        self.session.latitude = 17.3297
+        self.session.longitude = 76.8343
+        self.session.save()
+
+        for bad_lat, bad_lon in [("nan", "76.8343"), ("inf", "76.8343"), ("999", "76.8343")]:
+            r = self.client.post(
+                reverse("student_checkin", args=[self.session.qr_token]),
+                {
+                    "student_roll": self.s1.s_roll,
+                    "pin_code": self.session.pin_code,
+                    "latitude": bad_lat,
+                    "longitude": bad_lon,
+                },
+            )
+            self.assertEqual(r.status_code, 200)
+            self.assertEqual(AttendanceRecord.objects.count(), 0)
+
+    def test_leave_upload_rejects_disguised_non_pdf(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        User = get_user_model()
+        stu_user = User.objects.create_user(username="SG23CSE001_L", password="pw", is_staff=False)
+        self.s1.user = stu_user
+        self.s1.save(update_fields=["user"])
+        self.client.force_login(stu_user)
+
+        fake_pdf = SimpleUploadedFile("fake.pdf", b"MZ\x90\x00not a real pdf", content_type="application/pdf")
+        r = self.client.post(
+            reverse("submit_leave"),
+            {"category": "medical", "leave_date": "2026-12-29", "reason": "Fever", "supporting_document": fake_pdf},
+        )
+        self.assertEqual(r.status_code, 200)
+        self.assertContains(r, "valid PDF header")
+
+        # Valid PDF succeeds & is served securely
+        real_pdf = SimpleUploadedFile("note.pdf", b"%PDF-1.4\n%fake-valid\n", content_type="application/pdf")
+        r_ok = self.client.post(
+            reverse("submit_leave"),
+            {"category": "medical", "leave_date": "2026-12-29", "reason": "Fever", "supporting_document": real_pdf},
+        )
+        self.assertEqual(r_ok.status_code, 200)
+        self.assertContains(r_ok, "Request Submitted")
+
+    def test_history_scoping_and_resolved_flags_excluded(self):
+        from django.utils import timezone
+
+        User = get_user_model()
+        other = User.objects.create_user(username="lec_b", password="pw", is_staff=True, is_superuser=False)
+        AttendanceRecord.objects.create(
+            session=self.session,
+            student=self.s1,
+            is_flagged=True,
+            flag_reason="Test flag",
+            flag_resolved_by="admin",
+            flag_resolved_at=timezone.now(),
+        )
+        self.client.force_login(self.faculty)
+        r_owner = self.client.get(reverse("history_view"))
+        self.assertEqual(r_owner.status_code, 200)
+        self.assertEqual(r_owner.context["total_flagged"], 0)
+
+        self.client.force_login(other)
+        r_other = self.client.get(reverse("history_view"))
+        self.assertEqual(r_other.status_code, 200)
+        self.assertEqual(r_other.context["total_sessions"], 0)
+
+    def test_reopen_requires_reason_and_simulate_api_works(self):
+        from django.test import override_settings
+
+        self.client.force_login(self.faculty)
+        # Blocked when DEBUG=False and non-superuser
+        with override_settings(DEBUG=False):
+            r_blocked = self.client.post(
+                reverse("api_simulate_checkin", args=[self.session.id]),
+                data='{"mode":"proxy"}',
+                content_type="application/json",
+            )
+            self.assertEqual(r_blocked.status_code, 403)
+
+        # Allowed in local demo mode (DEBUG=True)
+        with override_settings(DEBUG=True):
+            r_sim = self.client.post(
+                reverse("api_simulate_checkin", args=[self.session.id]),
+                data='{"mode":"proxy"}',
+                content_type="application/json",
+            )
+        self.assertEqual(r_sim.status_code, 200)
+        self.assertTrue(r_sim.json()["ok"])
+        self.assertEqual(r_sim.json()["state"]["pending_count"], 1)
+
+        self.session.end_session()
+        r_no_reason = self.client.post(
+            reverse("api_reopen_session", args=[self.session.id]),
+            data='{"reason":""}',
+            content_type="application/json",
+        )
+        self.assertEqual(r_no_reason.status_code, 400)
+
+        r_ok = self.client.post(
+            reverse("api_reopen_session", args=[self.session.id]),
+            data='{"reason":"Late lab batch"}',
+            content_type="application/json",
+        )
+        self.assertEqual(r_ok.status_code, 200)
+        self.assertTrue(r_ok.json()["state"]["is_active"])
+
+    def test_legacy_add_manually_does_not_leak_qr_token(self):
+        r = self.client.get(reverse("add_manually"))
+        self.assertEqual(r.status_code, 302)
+        self.assertNotIn(self.session.qr_token, r["Location"])
+
+    def test_demo_fixed_seed_refuses_in_prod_without_env(self):
+        from django.core.management import call_command
+        from django.core.management.base import CommandError
+        from django.test import override_settings
+
+        with override_settings(DEBUG=False):
+            with self.assertRaises(CommandError):
+                call_command("seed_university", "--demo-fixed")

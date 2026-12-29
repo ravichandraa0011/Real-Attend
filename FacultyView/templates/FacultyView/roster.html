@@ -114,7 +114,7 @@
                       {% endif %}
                     </div>
                     <div class="progress-track" style="height:5px; margin-top:5px;">
-                      <div class="progress-fill {% if row.percentage < 60 %}danger{% elif row.percentage < 75 %}warning{% endif %}" style="width:{{ row.percentage }}%;"></div>
+                      <div class="progress-fill {% if row.percentage < 60 %}danger{% elif row.percentage < 75 %}warning{% endif %}" data-width="{{ row.percentage }}"></div>
                     </div>
                   </div>
                 {% else %}

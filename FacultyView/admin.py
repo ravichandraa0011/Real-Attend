@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import AttendanceRecord, AttendanceSession, AuditLog, Branch, Course, InterventionNote, LeaveRequest, Section, Student, Year
+from .models import AttendanceRecord, AttendanceSession, AuditLog, Branch, Course, FacultyApplication, InterventionNote, LeaveRequest, Section, Student, Year
 
 admin.site.site_header = "Sharnbasva University — Attendance Admin"
 admin.site.site_title = "SU Attendance Administration"
@@ -81,3 +81,10 @@ class InterventionNoteAdmin(admin.ModelAdmin):
     list_display = ("student", "channel", "author", "follow_up_date", "resolved", "created_at")
     list_filter = ("channel", "resolved")
     search_fields = ("student__s_roll", "note")
+
+
+@admin.register(FacultyApplication)
+class FacultyApplicationAdmin(admin.ModelAdmin):
+    list_display = ("full_name", "department", "employee_id", "status", "reviewed_by", "created_at")
+    list_filter = ("status", "department")
+    search_fields = ("full_name", "employee_id", "user__username")

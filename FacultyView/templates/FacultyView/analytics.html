@@ -50,10 +50,10 @@
       <span>Healthy &bull; Watch &bull; At-Risk &bull; Critical</span>
     </div>
     <div class="risk-bar" role="img" aria-label="Risk tier distribution across cohort">
-      <div class="risk-seg-healthy" style="flex: {{ buckets.healthy }};" title="Healthy: {{ buckets.healthy }}"></div>
-      <div class="risk-seg-watch" style="flex: {{ buckets.watch }};" title="Watch: {{ buckets.watch }}"></div>
-      <div class="risk-seg-atrisk" style="flex: {{ buckets.at_risk }};" title="At-Risk: {{ buckets.at_risk }}"></div>
-      <div class="risk-seg-critical" style="flex: {{ buckets.critical }};" title="Critical: {{ buckets.critical }}"></div>
+      <div class="risk-seg-healthy" data-flex="{{ buckets.healthy }}" title="Healthy: {{ buckets.healthy }}"></div>
+      <div class="risk-seg-watch" data-flex="{{ buckets.watch }}" title="Watch: {{ buckets.watch }}"></div>
+      <div class="risk-seg-atrisk" data-flex="{{ buckets.at_risk }}" title="At-Risk: {{ buckets.at_risk }}"></div>
+      <div class="risk-seg-critical" data-flex="{{ buckets.critical }}" title="Critical: {{ buckets.critical }}"></div>
     </div>
   </section>
 

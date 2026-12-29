@@ -1,13 +1,27 @@
+import math
+import re
+from datetime import date
+
 from django.conf import settings
-from django.contrib.auth import authenticate, login
+from django.contrib.auth import authenticate, get_user_model, login, logout
 from django.contrib.auth.views import redirect_to_login
 from django.db import IntegrityError, transaction
-from django.db.models import Count, Q
+from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
+from django.views.decorators.http import require_POST
 
-from FacultyView.models import AttendanceRecord, AttendanceSession, Course, LeaveRequest, Student
+from FacultyView.models import (
+    AttendanceRecord,
+    AttendanceSession,
+    Branch,
+    Course,
+    LeaveRequest,
+    Section,
+    Student,
+    Year,
+)
 from FacultyView.ui_strings import UI_STRINGS
 from FacultyView.utils import (
     attach_device_cookie,
@@ -15,15 +29,21 @@ from FacultyView.utils import (
     build_device_hash,
     clear_login_failures,
     clear_pin_failures,
+    decode_data_url_photo,
     get_client_ip,
     get_or_issue_device_cookie,
     hash_value,
     haversine_meters,
     is_login_locked,
     is_pin_locked,
+    log_audit,
     record_login_failure,
     record_pin_failure,
+    sanitize_image_file,
+    validate_leave_upload,
 )
+
+USN_RE = re.compile(r"^[A-Z0-9][A-Z0-9_-]{2,23}$")
 
 
 def _find_session_by_token(token: str):
@@ -31,18 +51,174 @@ def _find_session_by_token(token: str):
         AttendanceSession.objects.select_related(
             "course", "course__branch", "course__year", "course__section"
         )
-        .filter(Q(qr_token=token) | Q(previous_qr_token=token))
+        .filter(Q(qr_token=token) | Q(previous_qr_token=token), is_deleted=False)
         .first()
     )
     if direct:
         return direct
-    # Resolve stateless HMAC window tokens even when no faculty tab is polling
     for s in AttendanceSession.objects.select_related(
         "course", "course__branch", "course__year", "course__section"
-    ).filter(is_active=True):
+    ).filter(is_active=True, is_deleted=False):
         if s.is_token_valid(token):
             return s
     return None
+
+
+def student_portal_view(request):
+    """Dedicated Student Portal Hub explaining QR check-in, registration, login, and Leave/OD."""
+    student = getattr(request.user, "student_profile", None) if request.user.is_authenticated else None
+    active_sessions = []
+    if student:
+        active_sessions = list(
+            AttendanceSession.objects.select_related("course")
+            .filter(
+                is_active=True,
+                is_deleted=False,
+                course__branch=student.s_branch,
+                course__year=student.s_year,
+                course__section=student.s_section,
+            )
+            .order_by("-started_at")[:3]
+        )
+    return render(
+        request,
+        "StudentView/portal.html",
+        {
+            "student": student,
+            "active_sessions": active_sessions,
+            "debug_mode": settings.DEBUG,
+            "total_students": Student.objects.filter(is_active=True).count(),
+        },
+    )
+
+
+def student_register_view(request):
+    """Self-service student registration with free live photo / selfie capture."""
+    if request.user.is_authenticated and not request.user.is_staff:
+        return redirect("my_attendance")
+
+    error = ""
+    form = {
+        "usn": "",
+        "first_name": "",
+        "last_name": "",
+        "email": "",
+        "branch_id": "",
+        "year_id": "",
+        "section_id": "",
+    }
+    branches = Branch.objects.all().order_by("code")
+    years = Year.objects.all().order_by("year")
+    sections = Section.objects.all().order_by("section")
+
+    if request.method == "POST":
+        usn = request.POST.get("usn", "").strip().upper()
+        first_name = request.POST.get("first_name", "").strip()[:40]
+        last_name = request.POST.get("last_name", "").strip()[:40]
+        email = request.POST.get("email", "").strip().lower()[:120]
+        branch_id = request.POST.get("branch_id", "").strip()
+        year_id = request.POST.get("year_id", "").strip()
+        section_id = request.POST.get("section_id", "").strip()
+        password = request.POST.get("password", "")
+        confirm = request.POST.get("confirm_password", "")
+        selfie_data = request.POST.get("selfie_data", "").strip()
+        photo_file = request.FILES.get("photo")
+
+        form = {
+            "usn": usn,
+            "first_name": first_name,
+            "last_name": last_name,
+            "email": email,
+            "branch_id": branch_id,
+            "year_id": year_id,
+            "section_id": section_id,
+        }
+
+        User = get_user_model()
+        existing_student = Student.objects.filter(s_roll=usn).first() if usn else None
+
+        if not USN_RE.match(usn):
+            error = "Enter a valid USN (3–24 uppercase letters/numbers, e.g., SG23CSE181)."
+        elif existing_student and existing_student.user_id is not None:
+            error = f"{usn} is already registered. Please sign in with your password instead."
+        elif not existing_student and not (first_name and branch_id and year_id and section_id):
+            error = "Please enter your name, branch, year, and section."
+        elif len(password) < 6:
+            error = "Password must be at least 6 characters long."
+        elif password != confirm:
+            error = "Passwords do not match."
+        elif User.objects.filter(username__iexact=usn).exists():
+            error = f"An account for {usn} already exists. Please sign in instead."
+        else:
+            cleaned_photo = None
+            try:
+                if selfie_data:
+                    cleaned_photo = decode_data_url_photo(selfie_data)
+                elif photo_file:
+                    cleaned_photo = sanitize_image_file(photo_file)
+            except ValueError as exc:
+                error = str(exc)
+
+            if not error:
+                try:
+                    with transaction.atomic():
+                        if existing_student:
+                            student = existing_student
+                            if first_name:
+                                student.s_fname = first_name
+                            if last_name:
+                                student.s_lname = last_name
+                            if email and "@" in email:
+                                student.email = email
+                        else:
+                            student = Student(
+                                s_roll=usn,
+                                s_fname=first_name,
+                                s_lname=last_name,
+                                email=email or f"{usn.lower()}@sharnbasvauniversity.edu.in",
+                                s_branch_id=branch_id,
+                                s_year_id=year_id,
+                                s_section_id=section_id,
+                                is_active=True,
+                            )
+                        user = User.objects.create_user(
+                            username=usn,
+                            email=student.email,
+                            password=password,
+                            first_name=student.s_fname[:30],
+                            last_name=student.s_lname[:30],
+                            is_staff=False,
+                            is_superuser=False,
+                        )
+                        student.user = user
+                        if cleaned_photo:
+                            student.profile_photo = cleaned_photo
+                        student.save()
+                    log_audit(request, "student.register", usn, f"photo={bool(cleaned_photo)}")
+                    login(request, user)
+                    return redirect("my_attendance")
+                except (IntegrityError, ValueError):
+                    error = "Could not complete registration. Check your USN and cohort selection."
+
+    return render(
+        request,
+        "StudentView/register.html",
+        {
+            "error": error,
+            "form": form,
+            "branches": branches,
+            "years": years,
+            "sections": sections,
+        },
+    )
+
+
+@require_POST
+def student_logout_view(request):
+    if request.user.is_authenticated:
+        log_audit(request, "auth.student_logout", request.user.username, "Student sign out")
+    logout(request)
+    return redirect("student_portal")
 
 
 def student_checkin(request, token: str):
@@ -89,20 +265,31 @@ def student_checkin(request, token: str):
     eligible_qs = session.course.eligible_students()
     all_students = list(eligible_qs)
     marked_rolls = set(session.records.values_list("student_id", flat=True))
-    # Unmarked students first so latecomers find their name immediately
     students = [s for s in all_students if s.s_roll not in marked_rolls] + [
         s for s in all_students if s.s_roll in marked_rolls
     ]
     remaining_count = len(all_students) - len(marked_rolls)
     error = ""
     lockout_seconds = 0
+    selected_roll = ""
+    entered_pin_val = ""
     cookie_val, is_new_cookie = get_or_issue_device_cookie(request)
     ip_addr = get_client_ip(request)
+
+    # Preselect logged-in student if they belong to this section
+    if request.user.is_authenticated and not request.user.is_staff:
+        prof = getattr(request.user, "student_profile", None)
+        if prof and any(s.s_roll == prof.s_roll for s in all_students):
+            selected_roll = prof.s_roll
 
     if request.method == "POST":
         roll = request.POST.get("student_roll", "").strip().upper()
         entered_pin = request.POST.get("pin_code", "").strip()
         device_id = request.POST.get("device_id", "").strip()
+        selfie_data = request.POST.get("selfie_data", "").strip()
+        selfie_file = request.FILES.get("selfie_file")
+        selected_roll = roll
+        entered_pin_val = entered_pin
 
         lock_id = roll or ip_addr
         locked, lockout_sec = is_pin_locked(session.id, lock_id)
@@ -124,7 +311,6 @@ def student_checkin(request, token: str):
                 )
         else:
             clear_pin_failures(session.id, lock_id)
-            # Enforce cohort membership so students from another branch/year cannot spoof attendance
             student = eligible_qs.filter(s_roll=roll).first()
             if not student:
                 error = UI_STRINGS["not_enrolled"]
@@ -136,133 +322,157 @@ def student_checkin(request, token: str):
                         attach_device_cookie(resp, cookie_val)
                     return resp
 
-                device_hash = build_device_hash(request, device_id)
-                cookie_hash = hash_value(cookie_val)
+                # Optional live check-in photo / selfie verification
+                cleaned_selfie = None
+                selfie_error = ""
+                if selfie_data:
+                    try:
+                        cleaned_selfie = decode_data_url_photo(selfie_data)
+                    except ValueError as exc:
+                        selfie_error = str(exc)
+                elif selfie_file:
+                    try:
+                        cleaned_selfie = sanitize_image_file(selfie_file)
+                    except ValueError as exc:
+                        selfie_error = str(exc)
+                elif session.require_selfie:
+                    selfie_error = "Please capture a quick verification photo before confirming your attendance."
 
-                # Multi-signal proxy check: localStorage device_id hash OR HttpOnly signed cookie hash
-                dup_device = (
-                    AttendanceRecord.objects.filter(session=session)
-                    .filter(Q(device_hash=device_hash) | Q(cookie_hash=cookie_hash))
-                    .exclude(student=student)
-                    .first()
-                )
+                if selfie_error:
+                    error = selfie_error
+                else:
+                    device_hash = build_device_hash(request, device_id)
+                    cookie_hash = hash_value(cookie_val)
 
-                # Secondary soft signal: >N distinct USNs from the same non-loopback IP
-                ip_threshold = getattr(settings, "IP_SOFT_FLAG_THRESHOLD", 2)
-                same_ip_count = 0
-                if ip_addr not in ("127.0.0.1", "::1"):
-                    same_ip_count = (
-                        AttendanceRecord.objects.filter(session=session, ip_address=ip_addr)
+                    dup_device = (
+                        AttendanceRecord.objects.filter(session=session)
+                        .filter(Q(device_hash=device_hash) | Q(cookie_hash=cookie_hash))
                         .exclude(student=student)
-                        .count()
+                        .first()
                     )
 
-                # Classroom GPS geofence check (fail-closed when enforcement is on)
-                distance_m = None
-                gps_accuracy_m = None
-                geo_flag = ""
-                geo_blocked = False
-                max_acc = getattr(settings, "GPS_MAX_ACCURACY_M", 50)
-                if session.enable_geofence:
-                    if session.latitude is None or session.longitude is None:
-                        if session.enforce_geofence:
-                            geo_blocked = True
-                            error = UI_STRINGS["gps_missing_config"]
-                        else:
-                            geo_flag = "Classroom GPS coordinates missing"
-                    else:
-                        raw_lat = request.POST.get("latitude", "").strip()
-                        raw_lon = request.POST.get("longitude", "").strip()
-                        raw_acc = request.POST.get("accuracy", "").strip()
-                        if raw_lat and raw_lon:
-                            try:
-                                s_lat, s_lon = float(raw_lat), float(raw_lon)
-                                if raw_acc:
-                                    gps_accuracy_m = max(0.0, float(raw_acc))
-                                distance_m = haversine_meters(session.latitude, session.longitude, s_lat, s_lon)
-                                if gps_accuracy_m is not None and gps_accuracy_m > max_acc:
-                                    if session.enforce_geofence:
-                                        geo_blocked = True
-                                        error = UI_STRINGS["gps_low_accuracy"].format(accuracy=int(gps_accuracy_m))
-                                    else:
-                                        geo_flag = f"Low GPS accuracy (±{int(gps_accuracy_m)}m)"
-                                else:
-                                    effective_radius = session.geofence_radius_m + (gps_accuracy_m or 0.0)
-                                    if distance_m > effective_radius:
-                                        if session.enforce_geofence:
-                                            geo_blocked = True
-                                            error = UI_STRINGS["gps_outside_room"].format(
-                                                distance=int(distance_m),
-                                                limit=int(effective_radius),
-                                            )
-                                        else:
-                                            geo_flag = f"Outside classroom radius ({int(distance_m)}m > {int(effective_radius)}m)"
-                            except ValueError:
-                                if session.enforce_geofence:
-                                    geo_blocked = True
-                                    error = UI_STRINGS["gps_invalid"]
-                                else:
-                                    geo_flag = "Invalid GPS coordinates submitted"
-                        else:
-                            if session.enforce_geofence:
-                                geo_blocked = True
-                                error = UI_STRINGS["gps_required"]
-                            else:
-                                geo_flag = "GPS location not provided"
-
-                if geo_blocked:
-                    pass
-                elif dup_device and session.block_duplicate_device:
-                    error = UI_STRINGS["device_already_used"]
-                else:
-                    reasons = []
-                    if dup_device:
-                        reasons.append(f"Shared device/browser also marked {dup_device.student_id}")
-                    elif same_ip_count >= ip_threshold:
-                        reasons.append(f"Same IP used by {same_ip_count + 1} students in this session")
-                    if geo_flag:
-                        reasons.append(geo_flag)
-
-                    is_flagged = bool(reasons)
-                    flag_reason = "; ".join(reasons)
-
-                    late_mins = getattr(settings, "LATE_THRESHOLD_MINUTES", 15)
-                    minutes_since_start = (timezone.now() - session.started_at).total_seconds() / 60
-                    if is_flagged:
-                        # Flagged records stay pending until faculty confirms
-                        status = AttendanceRecord.STATUS_PENDING
-                    else:
-                        status = (
-                            AttendanceRecord.STATUS_LATE
-                            if minutes_since_start > late_mins
-                            else AttendanceRecord.STATUS_PRESENT
+                    ip_threshold = getattr(settings, "IP_SOFT_FLAG_THRESHOLD", 2)
+                    same_ip_count = 0
+                    if ip_addr not in ("127.0.0.1", "::1"):
+                        same_ip_count = (
+                            AttendanceRecord.objects.filter(session=session, ip_address=ip_addr)
+                            .exclude(student=student)
+                            .count()
                         )
 
-                    try:
-                        with transaction.atomic():
-                            record = AttendanceRecord.objects.create(
-                                session=session,
-                                student=student,
-                                method=AttendanceRecord.METHOD_QR,
-                                status=status,
-                                marked_by="qr-self",
-                                ip_address=ip_addr,
-                                distance_m=distance_m,
-                                gps_accuracy_m=gps_accuracy_m,
-                                device_hash=device_hash,
-                                cookie_hash=cookie_hash,
-                                is_flagged=is_flagged,
-                                flag_reason=flag_reason,
+                    # Classroom GPS geofence check (finite bounds + fail-closed when enforcement is on)
+                    distance_m = None
+                    gps_accuracy_m = None
+                    geo_flag = ""
+                    geo_blocked = False
+                    max_acc = getattr(settings, "GPS_MAX_ACCURACY_M", 50)
+                    if session.enable_geofence:
+                        if session.latitude is None or session.longitude is None:
+                            if session.enforce_geofence:
+                                geo_blocked = True
+                                error = UI_STRINGS["gps_missing_config"]
+                            else:
+                                geo_flag = "Classroom GPS coordinates missing"
+                        else:
+                            raw_lat = request.POST.get("latitude", "").strip()
+                            raw_lon = request.POST.get("longitude", "").strip()
+                            raw_acc = request.POST.get("accuracy", "").strip()
+                            if raw_lat and raw_lon:
+                                try:
+                                    s_lat, s_lon = float(raw_lat), float(raw_lon)
+                                    if not (math.isfinite(s_lat) and math.isfinite(s_lon)):
+                                        raise ValueError("Non-finite coordinates")
+                                    if not (-90.0 <= s_lat <= 90.0 and -180.0 <= s_lon <= 180.0):
+                                        raise ValueError("Out-of-range coordinates")
+                                    if raw_acc:
+                                        acc_val = float(raw_acc)
+                                        if not math.isfinite(acc_val) or acc_val < 0:
+                                            raise ValueError("Invalid accuracy")
+                                        gps_accuracy_m = acc_val
+                                    distance_m = haversine_meters(session.latitude, session.longitude, s_lat, s_lon)
+                                    if gps_accuracy_m is not None and gps_accuracy_m > max_acc:
+                                        if session.enforce_geofence:
+                                            geo_blocked = True
+                                            error = UI_STRINGS["gps_low_accuracy"].format(accuracy=int(gps_accuracy_m))
+                                        else:
+                                            geo_flag = f"Low GPS accuracy (±{int(gps_accuracy_m)}m)"
+                                    else:
+                                        effective_radius = session.geofence_radius_m + (gps_accuracy_m or 0.0)
+                                        if distance_m > effective_radius:
+                                            if session.enforce_geofence:
+                                                geo_blocked = True
+                                                error = UI_STRINGS["gps_outside_room"].format(
+                                                    distance=int(distance_m),
+                                                    limit=int(effective_radius),
+                                                )
+                                            else:
+                                                geo_flag = f"Outside classroom radius ({int(distance_m)}m > {int(effective_radius)}m)"
+                                except ValueError:
+                                    if session.enforce_geofence:
+                                        geo_blocked = True
+                                        error = UI_STRINGS["gps_invalid"]
+                                    else:
+                                        geo_flag = "Invalid GPS coordinates submitted"
+                            else:
+                                if session.enforce_geofence:
+                                    geo_blocked = True
+                                    error = UI_STRINGS["gps_required"]
+                                else:
+                                    geo_flag = "GPS location not provided"
+
+                    if geo_blocked:
+                        pass
+                    elif dup_device and session.block_duplicate_device:
+                        error = UI_STRINGS["device_already_used"]
+                    else:
+                        reasons = []
+                        if dup_device:
+                            reasons.append(f"Shared device/browser also marked {dup_device.student_id}")
+                        elif same_ip_count >= ip_threshold:
+                            reasons.append(f"Same IP used by {same_ip_count + 1} students in this session")
+                        if geo_flag:
+                            reasons.append(geo_flag)
+
+                        is_flagged = bool(reasons)
+                        flag_reason = "; ".join(reasons)
+
+                        late_mins = getattr(settings, "LATE_THRESHOLD_MINUTES", 15)
+                        minutes_since_start = (timezone.now() - session.started_at).total_seconds() / 60
+                        if is_flagged:
+                            status = AttendanceRecord.STATUS_PENDING
+                        else:
+                            status = (
+                                AttendanceRecord.STATUS_LATE
+                                if minutes_since_start > late_mins
+                                else AttendanceRecord.STATUS_PRESENT
                             )
-                    except IntegrityError:
-                        # Handle simultaneous double-tap cleanly without a 500 error
-                        record = AttendanceRecord.objects.get(session=session, student=student)
 
-                    resp = redirect("student_receipt", receipt_code=record.receipt_code)
-                    if is_new_cookie:
-                        attach_device_cookie(resp, cookie_val)
-                    return resp
+                        try:
+                            with transaction.atomic():
+                                record = AttendanceRecord.objects.create(
+                                    session=session,
+                                    student=student,
+                                    method=AttendanceRecord.METHOD_QR,
+                                    status=status,
+                                    marked_by="qr-self",
+                                    ip_address=ip_addr,
+                                    distance_m=distance_m,
+                                    gps_accuracy_m=gps_accuracy_m,
+                                    device_hash=device_hash,
+                                    cookie_hash=cookie_hash,
+                                    verification_photo=cleaned_selfie,
+                                    is_flagged=is_flagged,
+                                    flag_reason=flag_reason,
+                                )
+                        except IntegrityError:
+                            record = AttendanceRecord.objects.get(session=session, student=student)
 
+                        resp = redirect("student_receipt", receipt_code=record.receipt_code)
+                        if is_new_cookie:
+                            attach_device_cookie(resp, cookie_val)
+                        return resp
+
+    pin_len = len(session.pin_code) if session.pin_code in (None, "") is False and len(session.pin_code) in (4, 6) else 4
     resp = render(
         request,
         "StudentView/checkin.html",
@@ -274,6 +484,11 @@ def student_checkin(request, token: str):
             "remaining_count": remaining_count,
             "error": error,
             "lockout_seconds": lockout_seconds,
+            "selected_roll": selected_roll,
+            "entered_pin": entered_pin_val,
+            "pin_len": pin_len,
+            "pin_placeholder": "•" * pin_len,
+            "seconds_until_expiry": session.seconds_until_expiry(),
             "gps_max_accuracy_m": getattr(settings, "GPS_MAX_ACCURACY_M", 50),
             "token": token,
         },
@@ -304,35 +519,43 @@ def student_receipt(request, receipt_code):
 
 
 def student_login_view(request):
-    """Student authentication portal using linked USN account."""
+    """Student authentication portal using linked USN account (case-insensitive)."""
     if request.user.is_authenticated:
         return redirect("my_attendance")
     error = ""
     next_url = request.GET.get("next") or request.POST.get("next") or ""
     ip_addr = get_client_ip(request)
     if request.method == "POST":
-        username = request.POST.get("username", "").strip()
+        raw_username = request.POST.get("username", "").strip()
         password = request.POST.get("password", "")
-        locked, lockout_sec = is_login_locked(username, ip_addr)
+        locked, lockout_sec = is_login_locked(raw_username, ip_addr)
         if locked:
             error = f"Too many failed login attempts. Try again in {lockout_sec} seconds."
         else:
-            user = authenticate(request, username=username, password=password)
+            user = authenticate(request, username=raw_username, password=password)
+            if user is None and raw_username.upper() != raw_username:
+                user = authenticate(request, username=raw_username.upper(), password=password)
             if user is not None and user.is_active:
-                clear_login_failures(username, ip_addr)
+                clear_login_failures(raw_username, ip_addr)
                 login(request, user)
+                log_audit(request, "auth.student_login", user.username, "Student portal sign in")
                 if next_url and url_has_allowed_host_and_scheme(
                     next_url, allowed_hosts={request.get_host()}, require_https=request.is_secure()
                 ):
                     return redirect(next_url)
                 return redirect("my_attendance")
-            record_login_failure(username, ip_addr)
-            error = "Invalid USN or password."
-    return render(request, "StudentView/student_login.html", {"error": error, "next": next_url})
+            record_login_failure(raw_username, ip_addr)
+            log_audit(request, "auth.student_login_failed", raw_username or "unknown", "Invalid USN or password")
+            error = "Invalid USN or password. Use uppercase or lowercase USN (e.g., SG23CSE001)."
+    return render(
+        request,
+        "StudentView/student_login.html",
+        {"error": error, "next": next_url, "debug_mode": settings.DEBUG},
+    )
 
 
 def my_attendance(request):
-    """Authenticated student self-service lookup (staff may query any USN; students see only their own)."""
+    """Authenticated student self-service lookup with live class banner, leave tracker & receipts."""
     if not request.user.is_authenticated:
         return redirect_to_login(request.get_full_path(), "/student-login/")
 
@@ -341,6 +564,9 @@ def my_attendance(request):
     overall_pct = 0.0
     total_held = 0
     total_attended = 0
+    live_sessions = []
+    leave_rows = []
+    recent_receipts = []
     error = ""
 
     if request.user.is_staff:
@@ -373,6 +599,8 @@ def my_attendance(request):
                 rec_qs = rec_qs.exclude(status=AttendanceRecord.STATUS_EXCUSED)
             attended = rec_qs.count()
             plan = attendance_recovery_plan(attended, held, threshold)
+            if held == 0:
+                plan["percentage"] = 0.0
             total_held += held
             total_attended += attended
             step_count = min(12, plan["classes_needed"])
@@ -385,11 +613,35 @@ def my_attendance(request):
                 **plan,
             })
         overall = attendance_recovery_plan(total_attended, total_held, threshold)
+        if total_held == 0:
+            overall["percentage"] = 0.0
         overall_pct = overall["percentage"]
         overall_plan = overall
         overall_step_count = min(12, overall["classes_needed"])
         overall_steps = list(range(1, overall_step_count + 1))
         overall_overflow = max(0, overall["classes_needed"] - overall_step_count)
+
+        live_sessions = list(
+            AttendanceSession.objects.select_related("course")
+            .filter(
+                is_active=True,
+                is_deleted=False,
+                course__branch=student.s_branch,
+                course__year=student.s_year,
+                course__section=student.s_section,
+            )
+            .order_by("-started_at")[:3]
+        )
+        leave_rows = list(
+            LeaveRequest.objects.select_related("session", "session__course")
+            .filter(student=student)
+            .order_by("-created_at")[:8]
+        )
+        recent_receipts = list(
+            AttendanceRecord.objects.select_related("session", "session__course")
+            .filter(student=student, session__is_deleted=False)
+            .order_by("-marked_at")[:6]
+        )
     else:
         overall_plan = {"percentage": 0.0, "is_shortage": False, "classes_needed": 0, "safe_to_miss": 0}
         overall_steps = []
@@ -408,6 +660,9 @@ def my_attendance(request):
             "overall_plan": overall_plan,
             "overall_steps": overall_steps,
             "overall_overflow": overall_overflow,
+            "live_sessions": live_sessions,
+            "leave_rows": leave_rows,
+            "recent_receipts": recent_receipts,
             "error": error,
         },
     )
@@ -419,7 +674,7 @@ def qr_scanner_view(request):
 
 
 def submit_leave_view(request):
-    """Authenticated Student Leave / On-Duty (OD) request portal."""
+    """Authenticated Student Leave / On-Duty (OD) request portal with upload validation."""
     if not request.user.is_authenticated:
         return redirect_to_login(request.get_full_path(), "/student-login/")
 
@@ -427,6 +682,15 @@ def submit_leave_view(request):
     error = ""
     reference_id = ""
     submitted_leave = None
+    form_values = {
+        "usn": "",
+        "category": "medical",
+        "leave_date": str(timezone.localdate()),
+        "reason": "",
+        "session_id": "",
+    }
+    valid_categories = {k for k, _ in LeaveRequest.CATEGORY_CHOICES}
+
     if request.method == "POST":
         if request.user.is_staff:
             usn = request.POST.get("usn", "").strip().upper()
@@ -435,41 +699,80 @@ def submit_leave_view(request):
             student = getattr(request.user, "student_profile", None)
             usn = student.s_roll if student else ""
 
-        category = request.POST.get("category", "medical")
-        leave_date = request.POST.get("leave_date") or str(timezone.localdate())
+        category = request.POST.get("category", "medical").strip()
+        raw_date = request.POST.get("leave_date", "").strip() or str(timezone.localdate())
         reason = request.POST.get("reason", "").strip()[:400]
         session_id = request.POST.get("session_id", "").strip()
         doc = request.FILES.get("supporting_document")
+        form_values = {
+            "usn": usn,
+            "category": category,
+            "leave_date": raw_date,
+            "reason": reason,
+            "session_id": session_id,
+        }
+
+        parsed_date = None
+        try:
+            parsed_date = date.fromisoformat(raw_date)
+        except ValueError:
+            parsed_date = None
+
+        cleaned_doc = None
+        upload_error = ""
+        if doc:
+            try:
+                cleaned_doc = validate_leave_upload(doc)
+            except ValueError as exc:
+                upload_error = str(exc)
 
         if not student:
             error = UI_STRINGS["leave_missing_student"].format(identifier=usn or request.user.username)
+        elif category not in valid_categories:
+            error = "Please select a valid Leave/OD category."
+        elif parsed_date is None:
+            error = "Please enter a valid leave date."
         elif not reason:
             error = UI_STRINGS["leave_missing_reason"]
         elif category == "medical" and not doc:
             error = UI_STRINGS["leave_medical_doc_required"]
-        elif doc and doc.size > 5 * 1024 * 1024:
-            error = UI_STRINGS["leave_doc_too_large"]
+        elif upload_error:
+            error = upload_error
         else:
-            session_obj = AttendanceSession.objects.filter(id=session_id).first() if session_id else None
+            session_obj = None
+            if session_id:
+                try:
+                    session_obj = AttendanceSession.objects.filter(id=session_id, is_deleted=False).first()
+                except (ValueError, TypeError):
+                    session_obj = None
             lr = LeaveRequest.objects.create(
                 student=student,
                 session=session_obj,
-                leave_date=leave_date,
+                leave_date=parsed_date,
                 category=category,
                 reason=reason,
-                supporting_document=doc,
+                supporting_document=cleaned_doc,
             )
             reference_id = f"LV-{str(lr.id).split('-')[0].upper()}"
+            log_audit(request, "leave.submit", student.s_roll, f"cat={category} ref={reference_id}")
             submitted_leave = {
                 "reference_id": reference_id,
                 "usn": student.s_roll,
                 "category": lr.get_category_display(),
-                "leave_date": str(leave_date),
+                "leave_date": str(parsed_date),
                 "session_label": f"{session_obj.course.code} ({session_obj.room})" if session_obj else "General (entire day)",
             }
             notice = UI_STRINGS["leave_submitted"].format(usn=student.s_roll, ref_id=reference_id)
 
-    recent_sessions = AttendanceSession.objects.select_related("course").filter(is_deleted=False).order_by("-started_at")[:15]
+    student_profile = getattr(request.user, "student_profile", None) if not request.user.is_staff else None
+    sessions_qs = AttendanceSession.objects.select_related("course").filter(is_deleted=False)
+    if student_profile:
+        sessions_qs = sessions_qs.filter(
+            course__branch=student_profile.s_branch,
+            course__year=student_profile.s_year,
+            course__section=student_profile.s_section,
+        )
+    recent_sessions = sessions_qs.order_by("-started_at")[:15]
     return render(
         request,
         "StudentView/leave_submit.html",
@@ -481,16 +784,16 @@ def submit_leave_view(request):
             "error": error,
             "reference_id": reference_id,
             "submitted_leave": submitted_leave,
+            "form": form_values,
         },
     )
 
 
 def add_manually_post(request):
-    if request.method == "POST":
-        active = AttendanceSession.objects.filter(is_active=True).first()
-        if active and not active.check_auto_expire():
-            return redirect("student_checkin", token=active.qr_token)
-    return redirect("faculty_view")
+    """Legacy route: never expose active QR tokens; redirect to scanner or home."""
+    if AttendanceSession.objects.filter(is_active=True, is_deleted=False).exists():
+        return redirect("qr_scanner")
+    return redirect("student_portal")
 
 
 def submitted(request):

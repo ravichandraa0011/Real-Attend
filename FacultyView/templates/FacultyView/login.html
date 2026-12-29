@@ -452,15 +452,25 @@
         <div class="divider"></div>
 
         <div class="quick-links">
-          <a href="{% url 'my_attendance' %}" class="quick-link">
+          <a href="{% url 'student_portal' %}" class="quick-link">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-            Student Lookup
+            Student Portal
           </a>
           <a href="{% url 'qr_scanner' %}" class="quick-link">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 7V5a2 2 0 012-2h2M17 3h2a2 2 0 012 2v2M21 17v2a2 2 0 01-2 2h-2M7 21H5a2 2 0 01-2-2v-2"/><path d="M7 12h10"/></svg>
             Scan QR Code
           </a>
         </div>
+        <div style="margin-top:12px; text-align:center; font-size:12.5px; color:#475569;">
+          New faculty member? <a href="{% url 'faculty_register' %}" style="color:#134074; font-weight:700; text-decoration:none;">Request Faculty Access &rarr;</a>
+        </div>
+        {% if debug_mode %}
+          <div style="margin-top:12px; padding:10px 12px; border-radius:10px; background:#EFF6FF; border:1px solid #BFDBFE; font-size:11.5px; color:#1E3A5F; line-height:1.5;">
+            <strong>Fixed Local Demo Logins:</strong><br />
+            <span class="mono">hod.cse</span> / <span class="mono">SU@Hod2026!</span> (HoD)<br />
+            <span class="mono">prof.rajeshwari</span> or <span class="mono">prof.kavitha</span> / <span class="mono">SU@Prof2026!</span>
+          </div>
+        {% endif %}
       </div>
 
       <p class="auth-foot">&copy; 2026 {{ institution_name }}, {{ institution_location }}</p>

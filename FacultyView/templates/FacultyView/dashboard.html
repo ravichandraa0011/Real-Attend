@@ -100,7 +100,7 @@
           <div
             class="progress-fill {% if state.percentage < 60 %}danger{% elif state.percentage < 75 %}warning{% endif %}"
             id="kpiProgress"
-            style="width: {{ state.percentage }}%"
+            data-width="{{ state.percentage }}"
           ></div>
         </div>
       </div>
@@ -133,18 +133,20 @@
         </div>
 
         <div class="panel-body qr-stage">
-          <div class="qr-viewfinder">
-            <span class="qr-viewfinder-corner tl" aria-hidden="true"></span>
-            <span class="qr-viewfinder-corner tr" aria-hidden="true"></span>
-            <span class="qr-viewfinder-corner bl" aria-hidden="true"></span>
-            <span class="qr-viewfinder-corner br" aria-hidden="true"></span>
-            <img
-              id="qrImage"
-              src="{% url 'api_session_qr' session.id %}?t={{ state.qr_token }}"
-              alt="Dynamic attendance QR code for {{ state.course_code }}"
-              width="172"
-              height="172"
-            />
+          <div class="qr-ring-shell {% if not state.is_active %}is-closed{% endif %}" id="dashQrRingShell">
+            <div class="qr-viewfinder">
+              <span class="qr-viewfinder-corner tl" aria-hidden="true"></span>
+              <span class="qr-viewfinder-corner tr" aria-hidden="true"></span>
+              <span class="qr-viewfinder-corner bl" aria-hidden="true"></span>
+              <span class="qr-viewfinder-corner br" aria-hidden="true"></span>
+              <img
+                id="qrImage"
+                src="{% url 'api_session_qr' session.id %}?t={{ state.qr_token }}"
+                alt="Dynamic attendance QR code for {{ state.course_code }}"
+                width="172"
+                height="172"
+              />
+            </div>
           </div>
 
           <div class="qr-timer-row">
@@ -230,6 +232,12 @@
             <div class="overflow-menu" id="bulkOverflowMenu" role="menu">
               <button type="button" class="overflow-item" role="menuitem" data-bulk="mark_all_present">Mark All Present</button>
               <button type="button" class="overflow-item" role="menuitem" data-bulk="clear_flags" id="clearFlagsBtn">Clear Needs-Review Flags</button>
+              {% if can_simulate %}
+                <div class="overflow-sep" role="separator"></div>
+                <button type="button" class="overflow-item" role="menuitem" data-simulate="clean">Simulate Clean QR Check-In</button>
+                <button type="button" class="overflow-item" role="menuitem" data-simulate="proxy">Simulate Proxy Alert (Demo)</button>
+              {% endif %}
+              <div class="overflow-sep" role="separator"></div>
               <button type="button" class="overflow-item danger" role="menuitem" data-bulk="clear_all">Reset Session Marks</button>
             </div>
           </div>
@@ -463,6 +471,17 @@
 
             <label class="switch-card">
               <span class="switch-copy">
+                <span class="switch-title">Require live check-in photo</span>
+                <span class="switch-desc">Students capture a quick browser selfie for faculty visual comparison.</span>
+              </span>
+              <span class="switch-control">
+                <input type="checkbox" name="require_selfie" />
+                <span class="switch-track"><span class="switch-thumb"></span></span>
+              </span>
+            </label>
+
+            <label class="switch-card">
+              <span class="switch-copy">
                 <span class="switch-title">Verify classroom location</span>
                 <span class="switch-desc">Optionally require students to be within the room radius.</span>
               </span>
@@ -509,9 +528,57 @@
       </form>
     </div>
   </div>
+  <!-- Reopen Session Reason Modal -->
+  <div class="modal-backdrop" id="reopenSessionModal" role="dialog" aria-modal="true" aria-labelledby="reopenSessionTitle">
+    <div class="modal-card" style="max-width:440px;">
+      <div class="modal-header">
+        <h2 id="reopenSessionTitle">Reopen Closed Session</h2>
+        <button type="button" class="btn btn-outline btn-icon" id="closeReopenModal" aria-label="Close modal">&times;</button>
+      </div>
+      <form id="reopenSessionForm">
+        <div class="modal-body">
+          <p style="margin:0 0 12px; font-size:13.5px; color:var(--su-muted);">Sessions can only be reopened on the same calendar day. This reason is stored permanently in the Audit Log.</p>
+          <div class="field">
+            <label for="reopenReasonInput">Reason for reopening</label>
+            <input type="text" id="reopenReasonInput" placeholder="e.g., Late entrants from lab session" required />
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" id="cancelReopenModal">Cancel</button>
+          <button type="submit" class="btn btn-gold">Reopen Session</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Photo Verification Compare Modal (Reference vs Live Check-In Selfie) -->
+  <div class="modal-backdrop" id="photoCompareModal" role="dialog" aria-modal="true" aria-labelledby="photoCompareTitle">
+    <div class="modal-card" style="max-width:560px;">
+      <div class="modal-header">
+        <h2 id="photoCompareTitle">Student Photo Verification</h2>
+        <button type="button" class="btn btn-outline btn-icon" id="closePhotoCompareModal" aria-label="Close modal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="photo-compare-grid">
+          <div class="photo-compare-slot">
+            <span class="photo-compare-label">Registered Reference</span>
+            <img id="compareRefImg" alt="Registered reference photo" />
+            <div class="photo-compare-empty" id="compareRefEmpty">No reference photo on file</div>
+          </div>
+          <div class="photo-compare-slot">
+            <span class="photo-compare-label">Live Check-In Photo</span>
+            <img id="compareLiveImg" alt="Live check-in verification photo" />
+            <div class="photo-compare-empty" id="compareLiveEmpty">No check-in photo captured</div>
+          </div>
+        </div>
+        <p class="student-meta" style="margin:12px 0 0; text-align:center;" id="compareMeta"></p>
+      </div>
+    </div>
+  </div>
+
 {% endblock %}
 
 {% block extra_js %}
-<script type="application/json" id="initialStateJson">{{ state_json|safe }}</script>
-<script src="{% static 'FacultyView/js/dashboard.js' %}?v=1.0" defer></script>
+{{ state_data|json_script:"initialStateJson" }}
+<script src="{% static 'FacultyView/js/dashboard.js' %}?v=1.2" defer></script>
 {% endblock %}

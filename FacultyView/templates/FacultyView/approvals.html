@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+
+{% block title %}Faculty Approvals — {{ institution_name }}{% endblock %}
+
+{% block content %}
+  <div class="page-header">
+    <div class="page-title-group">
+      <h1>Faculty Approval Queue</h1>
+      <p class="page-subtitle">Approve pending faculty registrations, verify identity photos, and assign owned courses.</p>
+    </div>
+    <div class="header-actions">
+      <a href="{% url 'faculty_register' %}" target="_blank" rel="noopener" class="btn btn-outline">Open Registration Form</a>
+    </div>
+  </div>
+
+  {% if notice %}<div class="alert alert-success">{{ notice }}</div>{% endif %}
+  {% if error %}<div class="alert alert-error">{{ error }}</div>{% endif %}
+
+  <section class="kpi-grid-3">
+    <div class="kpi-card">
+      <div class="kpi-label">Pending Approval</div>
+      <div class="kpi-value warning">{{ pending_count }}</div>
+      <div class="kpi-meta">awaiting HoD decision</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Approved Faculty</div>
+      <div class="kpi-value success">{{ approved_count }}</div>
+      <div class="kpi-meta">granted console access</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Rejected</div>
+      <div class="kpi-value danger">{{ rejected_count }}</div>
+      <div class="kpi-meta">access denied</div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="table-scroll" tabindex="0" role="region" aria-label="Faculty registration applications">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Applicant</th>
+            <th>Department &amp; ID</th>
+            <th>Status</th>
+            <th>Assign Courses &amp; Decision</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for app in applications %}
+            <tr>
+              <td>
+                <div style="display:flex; align-items:center; gap:12px;">
+                  {% if app.profile_photo %}
+                    <img src="{% url 'serve_faculty_app_photo' app.id %}" alt="{{ app.full_name }}" class="table-thumb" />
+                  {% else %}
+                    <span class="avatar-chip av-0">{{ app.full_name|slice:":2"|upper }}</span>
+                  {% endif %}
+                  <div>
+                    <div class="student-name-cell">{{ app.full_name }}</div>
+                    <div class="mono student-meta">{{ app.user.username }} &bull; {{ app.user.email }}</div>
+                  </div>
+                </div>
+              </td>
+              <td>
+                <div>{{ app.department }}</div>
+                <div class="student-meta">{{ app.designation }}{% if app.employee_id %} &bull; <span class="mono">{{ app.employee_id }}</span>{% endif %}</div>
+              </td>
+              <td>
+                {% if app.status == "approved" %}
+                  {% include "includes/status_badge.html" with status="approved" label="Approved" %}
+                {% elif app.status == "rejected" %}
+                  {% include "includes/status_badge.html" with status="rejected" label="Rejected" %}
+                {% else %}
+                  {% include "includes/status_badge.html" with status="pending" label="Pending" %}
+                {% endif %}
+                {% if app.reviewed_by %}<div class="student-meta">by {{ app.reviewed_by }}</div>{% endif %}
+              </td>
+              <td>
+                {% if app.status == "pending" %}
+                  <form method="POST" class="approval-inline-form">
+                    {% csrf_token %}
+                    <input type="hidden" name="application_id" value="{{ app.id }}" />
+                    <select name="course_ids" multiple size="2" aria-label="Assign courses" class="approval-course-select">
+                      {% for c in courses %}
+                        <option value="{{ c.id }}">{{ c.code }} ({{ c.branch.code }} {{ c.year.year }}{{ c.section.section }})</option>
+                      {% endfor %}
+                    </select>
+                    <button type="submit" name="decision" value="approved" class="btn btn-success-soft btn-sm">Approve</button>
+                    <button type="submit" name="decision" value="rejected" class="btn btn-danger-outline btn-sm">Reject</button>
+                  </form>
+                {% else %}
+                  <span class="student-meta">Reviewed {{ app.reviewed_at|date:"d M Y" }}</span>
+                {% endif %}
+              </td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="4" style="text-align:center; padding:36px; color:var(--su-muted);">No faculty registration requests yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+{% endblock %}

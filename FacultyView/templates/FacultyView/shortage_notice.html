@@ -21,7 +21,7 @@
     </div>
 
     <div style="text-align:center; margin-bottom:22px;">
-      <h2 style="margin:0; font-size:18px; color:{% if overall.is_shortage %}var(--su-danger){% else %}var(--su-success){% endif %};">
+      <h2 class="{% if overall.is_shortage %}notice-heading-shortage{% else %}notice-heading-ok{% endif %}" style="margin:0; font-size:18px;">
         {% if overall.is_shortage %}OFFICIAL ATTENDANCE SHORTAGE NOTICE{% else %}ATTENDANCE ELIGIBILITY CERTIFICATE{% endif %}
       </h2>
     </div>

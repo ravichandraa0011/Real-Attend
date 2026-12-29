@@ -8,7 +8,10 @@
   }
 
   const trendEl = document.getElementById("historyTrendJson");
-  const TREND = trendEl ? JSON.parse(trendEl.textContent) : [];
+  let TREND = [];
+  if (trendEl) {
+    try { TREND = JSON.parse(trendEl.textContent || "[]"); } catch (_) { TREND = []; }
+  }
   const svg = document.getElementById("svgTrendChart");
   const THRESHOLD = Number(svg?.dataset.threshold || 75);
   const chart = document.getElementById("trendChart");
@@ -21,7 +24,7 @@
         <div class="bar-col" title="${escapeHtml(pt.label)} on ${escapeHtml(pt.date)}: ${pt.present}/${pt.eligible} (${pt.percentage}%)">
           <div class="bar-pct">${pt.percentage}%</div>
           <div class="bar-track">
-            <div class="bar-fill ${pt.percentage < THRESHOLD ? "gold" : ""}" style="height: ${Math.max(4, pt.percentage)}%"></div>
+            <div class="bar-fill ${pt.percentage < THRESHOLD ? "gold" : ""}" style="height: ${Math.max(4, Math.min(100, pt.percentage))}%"></div>
           </div>
           <div class="bar-label">${escapeHtml(pt.label)}</div>
           <div class="bar-date">${escapeHtml(pt.date)}</div>
@@ -105,29 +108,37 @@
   const barBtn = document.getElementById("modeBarBtn");
   const areaWrap = document.getElementById("svgTrendWrap");
   const barWrap = document.getElementById("barTrendWrap");
+  let toggleTimer = null;
   areaBtn?.addEventListener("click", () => {
+    clearTimeout(toggleTimer);
     areaBtn.classList.add("active"); barBtn.classList.remove("active");
     areaBtn.setAttribute("aria-pressed", "true"); barBtn.setAttribute("aria-pressed", "false");
     barWrap.style.opacity = "0";
-    setTimeout(() => { barWrap.style.display = "none"; areaWrap.style.display = "block"; requestAnimationFrame(() => areaWrap.style.opacity = "1"); }, 120);
+    toggleTimer = setTimeout(() => { barWrap.style.display = "none"; areaWrap.style.display = "block"; requestAnimationFrame(() => areaWrap.style.opacity = "1"); }, 120);
   });
   barBtn?.addEventListener("click", () => {
+    clearTimeout(toggleTimer);
     barBtn.classList.add("active"); areaBtn.classList.remove("active");
     barBtn.setAttribute("aria-pressed", "true"); areaBtn.setAttribute("aria-pressed", "false");
     areaWrap.style.opacity = "0";
-    setTimeout(() => { areaWrap.style.display = "none"; barWrap.style.display = "block"; requestAnimationFrame(() => barWrap.style.opacity = "1"); }, 120);
+    toggleTimer = setTimeout(() => { areaWrap.style.display = "none"; barWrap.style.display = "block"; requestAnimationFrame(() => barWrap.style.opacity = "1"); }, 120);
   });
 
   document.querySelectorAll("[data-delete-session]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      if (!confirm("Permanently delete this session and all its attendance records?")) return;
+      if (!confirm("Archive this session? Attendance records stay preserved in the Audit Log.")) return;
       window.SU.withLoading(btn, async () => {
+        const csrf = window.SU.getCookie("csrftoken") || document.querySelector('input[name="csrfmiddlewaretoken"]')?.value || "";
         const res = await fetch(`/api/sessions/${btn.dataset.deleteSession}/delete/`, {
           method: "POST",
-          headers: { "X-CSRFToken": window.SU.getCookie("csrftoken") },
+          headers: { "X-CSRFToken": csrf },
         });
         if (res.ok) window.location.reload();
-        else window.SU.toast("Delete failed.", "error");
+        else {
+          let msg = "Archive failed.";
+          try { const d = await res.json(); if (d.error) msg = d.error; } catch (_) {}
+          window.SU.toast(msg, "error");
+        }
       });
     });
   });

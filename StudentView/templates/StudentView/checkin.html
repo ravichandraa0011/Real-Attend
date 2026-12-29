@@ -9,6 +9,8 @@
     <link rel="preload" href="{% static 'FacultyView/fonts/PlusJakartaSans-latin.woff2' %}" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="{% static 'FacultyView/fonts/JetBrainsMono-latin.woff2' %}" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="{% static 'FacultyView/fonts.css' %}?v=1.0" />
+    <link rel="stylesheet" href="{% static 'FacultyView/su_platform.css' %}?v=5.0" />
+    <script src="{% static 'FacultyView/js/theme-init.js' %}?v=1.0"></script>
     <style>
       :root {
         --su-navy: #0B2545;
@@ -26,8 +28,20 @@
         --su-danger-bg: #FEF3F2;
         --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
       }
+      [data-theme="dark"] {
+        --su-canvas: #071222;
+        --su-surface: #0D1E36;
+        --su-surface-alt: #112744;
+        --su-border: #1E3656;
+        --su-ink: #F1F5F9;
+        --su-muted: #94A3B8;
+        --su-success: #34D399;
+        --su-success-bg: rgba(13, 122, 95, 0.22);
+        --su-danger: #FCA5A5;
+        --su-danger-bg: rgba(180, 35, 24, 0.22);
+      }
       @media (prefers-color-scheme: dark) {
-        :root {
+        :root:not([data-theme="light"]) {
           --su-canvas: #071222;
           --su-surface: #0D1E36;
           --su-surface-alt: #112744;
@@ -437,7 +451,7 @@
           {% for st in students %}
             <label class="st-option {% if st.s_roll in marked_rolls %}already{% endif %}" data-search="{{ st.s_roll|lower }} {{ st.full_name|lower }}" data-name="{{ st.full_name }}" data-roll="{{ st.s_roll }}">
               <div style="display:flex; align-items:center; gap:11px; min-width:0;">
-                <input type="radio" name="student_roll" value="{{ st.s_roll }}" required />
+                <input type="radio" name="student_roll" value="{{ st.s_roll }}" {% if selected_roll == st.s_roll %}checked{% endif %} required />
                 <span class="st-avatar" aria-hidden="true">{{ st.s_fname|slice:":1" }}{{ st.s_lname|slice:":1" }}</span>
                 <div style="min-width:0;">
                   <div class="st-name">{{ st.full_name }}</div>
@@ -453,7 +467,7 @@
 
         {% if session.require_pin %}
           <div class="step-row">
-            <label class="step-label" for="pinField">2. Enter {{ session.pin_code|length }}-digit classroom PIN</label>
+            <label class="step-label" for="pinField">2. Enter {{ pin_len }}-digit classroom PIN</label>
             <span class="step-count">Shown on projector</span>
           </div>
           <input
@@ -462,12 +476,40 @@
             name="pin_code"
             class="pin-input"
             inputmode="numeric"
-            maxlength="{{ session.pin_code|length }}"
+            maxlength="{{ pin_len }}"
             pattern="[0-9]{4,6}"
-            placeholder="••••"
+            value="{{ entered_pin }}"
+            placeholder="{{ pin_placeholder }}"
             autocomplete="one-time-code"
             required
           />
+        {% endif %}
+
+        {% if session.require_selfie %}
+          <div class="selfie-box" data-selfie-widget data-required="true" style="margin-top:14px;">
+            <div class="selfie-head">
+              <strong>3. Quick Live Verification Photo (Required)</strong>
+              <span class="student-meta">Stored privately for your faculty member only.</span>
+            </div>
+            <div class="selfie-stage compact">
+              <div class="selfie-placeholder" data-selfie-placeholder>Tap Open Camera to verify your seat</div>
+              <video data-selfie-video autoplay playsinline muted hidden></video>
+              <canvas data-selfie-canvas hidden></canvas>
+              <img data-selfie-preview alt="Captured selfie preview" hidden />
+            </div>
+            <input type="hidden" name="selfie_data" data-selfie-data />
+            <div class="selfie-actions">
+              <button type="button" class="btn btn-outline btn-sm" data-selfie-start>Open Camera</button>
+              <button type="button" class="btn btn-gold btn-sm" data-selfie-snap hidden>Capture Photo</button>
+              <button type="button" class="btn btn-outline btn-sm" data-selfie-flip hidden>Flip</button>
+              <button type="button" class="btn btn-outline btn-sm" data-selfie-retake hidden>Retake</button>
+              <label class="btn btn-quiet btn-sm selfie-upload-lbl">
+                Upload
+                <input type="file" name="selfie_file" accept="image/jpeg,image/png,image/webp" data-selfie-file hidden />
+              </label>
+            </div>
+            <div class="selfie-status" data-selfie-status role="status" aria-live="polite"></div>
+          </div>
         {% endif %}
 
         {% if session.enable_geofence %}
@@ -497,6 +539,7 @@
       </form>
     </main>
 
-    <script src="{% static 'FacultyView/js/checkin.js' %}?v=1.0" defer></script>
+    <script src="{% static 'FacultyView/js/checkin.js' %}?v=1.1" defer></script>
+    <script src="{% static 'FacultyView/js/selfie-capture.js' %}?v=1.0" defer></script>
   </body>
 </html>

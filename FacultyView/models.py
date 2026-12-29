@@ -22,12 +22,31 @@ def generate_pin(digits: int = 4) -> str:
     return f"{secrets.randbelow(9000) + 1000}"
 
 
-def make_window_token(session_id, window_index: int) -> str:
+def make_window_token(session_id, window_index: int, epoch: int = 1) -> str:
     """Stateless HMAC-SHA256 time-window token (URL-safe, 16 chars)."""
-    msg = f"{session_id}|{window_index}".encode("utf-8")
+    msg = f"{session_id}|{window_index}|{epoch}".encode("utf-8")
     key = settings.SECRET_KEY.encode("utf-8")
     digest = hmac.new(key, msg, hashlib.sha256).digest()
     return base64.urlsafe_b64encode(digest).decode("ascii").rstrip("=")[:16]
+
+
+def student_photo_upload_to(instance, filename: str) -> str:
+    return f"student_photos/{uuid.uuid4().hex}.jpg"
+
+
+def faculty_photo_upload_to(instance, filename: str) -> str:
+    return f"faculty_photos/{uuid.uuid4().hex}.jpg"
+
+
+def selfie_photo_upload_to(instance, filename: str) -> str:
+    return f"checkin_selfies/{instance.session_id}/{uuid.uuid4().hex}.jpg"
+
+
+def leave_doc_upload_to(instance, filename: str) -> str:
+    ext = (filename.rsplit(".", 1)[-1] if "." in filename else "bin").lower()
+    if ext not in ("pdf", "jpg", "jpeg", "png"):
+        ext = "bin"
+    return f"leave_docs/{uuid.uuid4().hex}.{ext}"
 
 
 class Branch(models.Model):
@@ -82,6 +101,7 @@ class Student(models.Model):
     s_branch = models.ForeignKey(Branch, on_delete=models.CASCADE, related_name="students")
     s_section = models.ForeignKey(Section, on_delete=models.CASCADE, related_name="students")
     s_year = models.ForeignKey(Year, on_delete=models.CASCADE, related_name="students")
+    profile_photo = models.FileField(upload_to=student_photo_upload_to, null=True, blank=True)
     is_active = models.BooleanField(default=True, db_index=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -156,6 +176,7 @@ class AttendanceSession(models.Model):
 
     qr_token = models.CharField(max_length=32, unique=True, default=generate_qr_token)
     previous_qr_token = models.CharField(max_length=32, blank=True, default="")
+    token_epoch = models.PositiveIntegerField(default=1)
     token_rotated_at = models.DateTimeField(default=timezone.now)
     rotate_interval_sec = models.PositiveSmallIntegerField(
         default=20,
@@ -164,6 +185,7 @@ class AttendanceSession(models.Model):
 
     pin_code = models.CharField(max_length=6, default=generate_pin)
     require_pin = models.BooleanField(default=True)
+    require_selfie = models.BooleanField(default=False)
     block_duplicate_device = models.BooleanField(default=True)
     # Optional classroom GPS geofence
     enable_geofence = models.BooleanField(default=False)
@@ -194,20 +216,23 @@ class AttendanceSession(models.Model):
         return int(time.time()) // int(self.rotate_interval_sec)
 
     def current_hmac_token(self) -> str:
-        return make_window_token(self.id, self.current_window_index())
+        return make_window_token(self.id, self.current_window_index(), self.token_epoch)
 
     def refresh_token_if_needed(self, force: bool = False) -> bool:
         if self.check_auto_expire() or not self.is_active:
             return False
         if not force and self.rotate_interval_sec == 0:
             return False
-        expected = self.current_hmac_token()
         if force:
             self.previous_qr_token = self.qr_token
-            self.qr_token = generate_qr_token()
+            self.token_epoch = (self.token_epoch or 1) + 1
+            self.qr_token = (
+                self.current_hmac_token() if self.rotate_interval_sec > 0 else generate_qr_token()
+            )
             self.token_rotated_at = timezone.now()
-            self.save(update_fields=["previous_qr_token", "qr_token", "token_rotated_at"])
+            self.save(update_fields=["previous_qr_token", "token_epoch", "qr_token", "token_rotated_at"])
             return True
+        expected = self.current_hmac_token()
         if self.qr_token != expected:
             self.previous_qr_token = self.qr_token
             self.qr_token = expected
@@ -217,7 +242,8 @@ class AttendanceSession(models.Model):
         return False
 
     def regenerate_pin(self) -> str:
-        self.pin_code = generate_pin()
+        digits = 6 if len(self.pin_code or "") == 6 else 4
+        self.pin_code = generate_pin(digits=digits)
         self.save(update_fields=["pin_code"])
         return self.pin_code
 
@@ -237,26 +263,33 @@ class AttendanceSession(models.Model):
             return False
         if grace_seconds is None:
             grace_seconds = getattr(settings, "QR_GRACE_SECONDS", 12)
+        epoch = self.token_epoch or 1
         # Stateless HMAC time-window check: current window always valid; previous window during grace
         if self.rotate_interval_sec > 0:
             interval = int(self.rotate_interval_sec)
             now_ts = int(time.time())
             win = now_ts // interval
             elapsed_in_win = now_ts % interval
-            if hmac.compare_digest(token, make_window_token(self.id, win)):
+            if hmac.compare_digest(token, make_window_token(self.id, win, epoch)):
                 return True
-            if elapsed_in_win <= grace_seconds and hmac.compare_digest(token, make_window_token(self.id, win - 1)):
+            if elapsed_in_win <= grace_seconds and hmac.compare_digest(token, make_window_token(self.id, win - 1, epoch)):
                 return True
-        # Also honor explicit forced rotation / stored token during grace window
-        if hmac.compare_digest(token, self.qr_token):
-            return True
-        if (
-            self.previous_qr_token
-            and hmac.compare_digest(token, self.previous_qr_token)
-            and timezone.now() - self.token_rotated_at <= timedelta(seconds=grace_seconds)
-        ):
-            return True
-        return False
+            # Accept previous token strictly during the short grace window after rotation
+            if (
+                self.previous_qr_token
+                and hmac.compare_digest(token, self.previous_qr_token)
+                and timezone.now() - self.token_rotated_at <= timedelta(seconds=grace_seconds)
+            ):
+                return True
+            # Accept stored token only during the grace window (never stale infinite replay)
+            if (
+                hmac.compare_digest(token, self.qr_token)
+                and timezone.now() - self.token_rotated_at <= timedelta(seconds=interval + grace_seconds)
+            ):
+                return True
+            return False
+        # Static QR (dev only)
+        return hmac.compare_digest(token, self.qr_token)
 
     def end_session(self) -> None:
         self.is_active = False
@@ -323,6 +356,7 @@ class AttendanceRecord(models.Model):
     ip_address = models.GenericIPAddressField(null=True, blank=True)
     distance_m = models.FloatField(null=True, blank=True)
     gps_accuracy_m = models.FloatField(null=True, blank=True)
+    verification_photo = models.FileField(upload_to=selfie_photo_upload_to, null=True, blank=True)
     device_hash = models.CharField(max_length=64, blank=True, default="", db_index=True)
     cookie_hash = models.CharField(max_length=64, blank=True, default="", db_index=True)
     is_flagged = models.BooleanField(default=False, db_index=True)
@@ -362,7 +396,7 @@ class LeaveRequest(models.Model):
     leave_date = models.DateField(default=timezone.localdate)
     category = models.CharField(max_length=20, choices=CATEGORY_CHOICES, default="medical")
     reason = models.CharField(max_length=400)
-    supporting_document = models.FileField(upload_to="leave_docs/", null=True, blank=True)
+    supporting_document = models.FileField(upload_to=leave_doc_upload_to, null=True, blank=True)
     status = models.CharField(max_length=16, choices=STATUS_CHOICES, default=STATUS_PENDING, db_index=True)
     reviewed_by = models.CharField(max_length=80, blank=True, default="")
     review_note = models.CharField(max_length=240, blank=True, default="")
@@ -380,7 +414,19 @@ class ImmutableAuditQuerySet(models.QuerySet):
     def delete(self):
         raise PermissionError("AuditLog entries are immutable and cannot be deleted.")
 
+    async def adelete(self):
+        raise PermissionError("AuditLog entries are immutable and cannot be deleted.")
+
     def update(self, **kwargs):
+        raise PermissionError("AuditLog entries are immutable and cannot be modified.")
+
+    async def aupdate(self, **kwargs):
+        raise PermissionError("AuditLog entries are immutable and cannot be modified.")
+
+    def bulk_update(self, objs, fields, batch_size=None):
+        raise PermissionError("AuditLog entries are immutable and cannot be modified.")
+
+    async def abulk_update(self, objs, fields, batch_size=None):
         raise PermissionError("AuditLog entries are immutable and cannot be modified.")
 
 
@@ -407,6 +453,40 @@ class AuditLog(models.Model):
 
     def __str__(self) -> str:
         return f"[{self.created_at:%Y-%m-%d %H:%M}] {self.actor}: {self.action} ({self.target})"
+
+
+class FacultyApplication(models.Model):
+    STATUS_PENDING = "pending"
+    STATUS_APPROVED = "approved"
+    STATUS_REJECTED = "rejected"
+    STATUS_CHOICES = [
+        (STATUS_PENDING, "Pending Approval"),
+        (STATUS_APPROVED, "Approved"),
+        (STATUS_REJECTED, "Rejected"),
+    ]
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="faculty_application",
+    )
+    full_name = models.CharField(max_length=120)
+    employee_id = models.CharField(max_length=32, unique=True)
+    email = models.EmailField()
+    department = models.ForeignKey(Branch, on_delete=models.PROTECT, related_name="faculty_applications")
+    designation = models.CharField(max_length=80, default="Assistant Professor")
+    profile_photo = models.FileField(upload_to=faculty_photo_upload_to, null=True, blank=True)
+    status = models.CharField(max_length=16, choices=STATUS_CHOICES, default=STATUS_PENDING, db_index=True)
+    reviewed_by = models.CharField(max_length=80, blank=True, default="")
+    review_note = models.CharField(max_length=240, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self) -> str:
+        return f"{self.full_name} ({self.employee_id}) — {self.status}"
 
 
 class InterventionNote(models.Model):

@@ -55,6 +55,15 @@
         background: rgba(52, 211, 153, 0.18); border: 2px solid #34D399;
         display: flex; align-items: center; justify-content: center;
       }
+      .check-circle.is-pending {
+        background: rgba(251, 191, 36, 0.18); border-color: #FBBF24;
+      }
+      .receipt-note.is-pending {
+        background: rgba(251, 191, 36, 0.16); color: #B45309;
+      }
+      [data-theme="dark"] .receipt-note.is-pending {
+        color: #FBBF24;
+      }
       .receipt-top h1 { margin: 0; font-size: 22px; font-weight: 800; }
       .receipt-top p { margin: 6px 0 0; font-size: 13px; color: rgba(255, 255, 255, 0.75); }
       .receipt-body { padding: 22px 24px; }
@@ -85,22 +94,34 @@
     <main>
     <article class="receipt">
       <div class="receipt-top">
-        <div class="check-circle">
-          <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#34D399" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>
-        </div>
-        <h1>{{ ui_strings.receipt_heading }}</h1>
+        {% if record.status == "pending" %}
+          <div class="check-circle is-pending">
+            <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#FBBF24" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+          </div>
+          <h1>Pending Verification</h1>
+        {% else %}
+          <div class="check-circle">
+            <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#34D399" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>
+          </div>
+          <h1>{{ ui_strings.receipt_heading }}</h1>
+        {% endif %}
         <p>{{ institution_name }}, {{ institution_location }}</p>
       </div>
 
       <div class="receipt-body">
         <div class="row"><span>Course</span><strong>{{ session.course.code }}</strong></div>
-        <div class="row"><span>Status</span><strong>{{ record.status|title }}</strong></div>
+        <div class="row"><span>Status</span><strong>{% if record.status == "pending" %}Pending Faculty Review{% else %}{{ record.status|title }}{% endif %}</strong></div>
         <div class="row"><span>Recorded</span><strong class="mono">{{ record.marked_at|date:"d M Y, H:i" }}</strong></div>
         <div class="row"><span>Receipt Ref</span><strong class="mono">SU-{{ record.receipt_code|stringformat:"s"|slice:":8"|upper }}</strong></div>
 
-        <div class="receipt-note">{{ ui_strings.receipt_saved_note }}</div>
-        <div style="text-align:center;">
+        {% if record.status == "pending" %}
+          <div class="receipt-note is-pending">Your check-in was submitted and is waiting for quick faculty confirmation. Stay seated in the classroom.</div>
+        {% else %}
+          <div class="receipt-note">{{ ui_strings.receipt_saved_note }}</div>
+        {% endif %}
+        <div style="text-align:center; display:flex; flex-direction:column; gap:2px; align-items:center;">
           <a href="{% url 'my_attendance' %}" class="receipt-link">View my overall attendance &rarr;</a>
+          <a href="{% url 'qr_scanner' %}" class="receipt-link" style="margin-top:4px; font-weight:600; color:var(--muted);">Scan another QR &bull; Student Portal</a>
         </div>
       </div>
     </article>

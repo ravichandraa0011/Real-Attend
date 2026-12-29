@@ -301,31 +301,57 @@
           </div>
         </div>
         <nav class="nav">
+          <a href="{% url 'student_portal' %}">Student Hub</a>
           <a href="{% url 'qr_scanner' %}">Scan QR</a>
           <a href="{% url 'submit_leave' %}">Leave / OD</a>
-          <a href="{% url 'login' %}" class="gold">Faculty Login</a>
+          {% if request.user.is_staff %}
+            <a href="{% url 'faculty_view' %}" class="gold">Faculty Console</a>
+          {% elif request.user.is_authenticated %}
+            <form method="POST" action="{% url 'student_logout' %}" style="display:inline; margin:0;">
+              {% csrf_token %}
+              <button type="submit" class="gold" style="background:none; border:1px solid rgba(223,168,57,0.45); color:#FDE68A; border-radius:8px; padding:6px 12px; font:inherit; font-size:13px; font-weight:700; cursor:pointer;">Sign Out</button>
+            </form>
+          {% endif %}
         </nav>
       </div>
     </header>
 
     <main class="wrap">
-      <section class="card">
-        <h1>Check your attendance</h1>
-        <p class="sub">Track subject-wise percentage, safe skip buffers, and exam eligibility across all enrolled courses.</p>
-        <form method="GET" class="lookup-form">
-          <input type="text" name="usn" value="{{ usn }}" placeholder="e.g., SG23CSE001" aria-label="University Seat Number (USN)" required />
-          <button type="submit">View Summary</button>
-        </form>
-        {% if error %}
-          <div class="err">{{ error }}</div>
-        {% endif %}
-      </section>
+      {% if request.user.is_staff %}
+        <section class="card">
+          <h1>Student Attendance Lookup</h1>
+          <p class="sub">Staff mode: enter any student USN to inspect percentages, recovery steps, and recent receipts.</p>
+          <form method="GET" class="lookup-form">
+            <input type="text" name="usn" value="{{ usn }}" placeholder="e.g., SG23CSE001" aria-label="University Seat Number (USN)" required />
+            <button type="submit">View Summary</button>
+          </form>
+          {% if error %}<div class="err">{{ error }}</div>{% endif %}
+        </section>
+      {% elif error %}
+        <section class="card"><div class="err">{{ error }}</div></section>
+      {% endif %}
+
+      {% if live_sessions %}
+        <section class="card" style="border-color: var(--gold);">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap;">
+            <div>
+              <strong style="font-size:14.5px;">Live Class Open Now: {{ live_sessions.0.course.code }} — {{ live_sessions.0.room }}</strong>
+              <p class="sub" style="margin:3px 0 0;">Point your camera at the classroom projector QR to mark attendance.</p>
+            </div>
+            <a href="{% url 'qr_scanner' %}" style="padding:9px 16px; border-radius:10px; background:#C8962E; color:#061529; font-weight:800; font-size:13px; text-decoration:none;">Scan QR &rarr;</a>
+          </div>
+        </section>
+      {% endif %}
 
       {% if student %}
         <section class="card">
           <div class="hero-row">
             <div class="student-id">
-              <span class="st-av" aria-hidden="true">{{ student.s_fname|slice:":1" }}{{ student.s_lname|slice:":1" }}</span>
+              {% if student.profile_photo %}
+                <img src="{% url 'serve_student_photo' student.s_roll %}" alt="{{ student.full_name }}" style="width:48px; height:48px; border-radius:14px; object-fit:cover; border:2px solid var(--gold);" />
+              {% else %}
+                <span class="st-av" aria-hidden="true">{{ student.s_fname|slice:":1" }}{{ student.s_lname|slice:":1" }}</span>
+              {% endif %}
               <div>
                 <h2 style="margin:0; font-size:21px; font-weight:800; letter-spacing:-0.02em;">{{ student.full_name }}</h2>
                 <p style="margin:3px 0 0; font-size:13px; color:var(--muted);">
@@ -382,8 +408,8 @@
                 </span>
               </div>
               <div class="recovery-track-bar" aria-hidden="true">
-                <div class="recovery-track-fill {% if overall_plan.is_shortage %}is-shortage{% endif %}" style="width:{{ overall_pct }}%;"></div>
-                <span class="recovery-threshold" style="left:{{ attendance_min_threshold }}%;" title="{{ attendance_min_threshold }}% target"></span>
+                <div class="recovery-track-fill {% if overall_plan.is_shortage %}is-shortage{% endif %}" data-width="{{ overall_pct }}"></div>
+                <span class="recovery-threshold" data-left="{{ attendance_min_threshold }}" title="{{ attendance_min_threshold }}% target"></span>
               </div>
               {% if overall_plan.is_shortage %}
                 <div class="recovery-steps" aria-label="Next classes needed to reach {{ attendance_min_threshold }}%">
@@ -418,8 +444,8 @@
                   </div>
                 </div>
                 <div class="recovery-track-bar" aria-hidden="true">
-                  <div class="recovery-track-fill {% if row.held > 0 and row.is_shortage %}is-shortage{% endif %}" style="width: {{ row.percentage }}%;"></div>
-                  <span class="recovery-threshold" style="left:{{ attendance_min_threshold }}%;"></span>
+                  <div class="recovery-track-fill {% if row.held > 0 and row.is_shortage %}is-shortage{% endif %}" data-width="{{ row.percentage }}"></div>
+                  <span class="recovery-threshold" data-left="{{ attendance_min_threshold }}"></span>
                 </div>
                 {% if row.held > 0 and row.is_shortage %}
                   <div class="recovery-steps" aria-label="{{ row.course.code }} classes needed to reach {{ attendance_min_threshold }}%">
@@ -437,11 +463,48 @@
             {% endfor %}
           </div>
         </section>
+
+        {% if leave_rows %}
+          <section class="card">
+            <h2 style="margin:0 0 10px; font-size:16px;">My Leave / OD Requests</h2>
+            {% for lr in leave_rows %}
+              <div class="course-item" style="margin-bottom:8px;">
+                <div class="course-top">
+                  <div>
+                    <div class="course-name">{{ lr.get_category_display }} &bull; {{ lr.leave_date|date:"d M Y" }}</div>
+                    <div class="course-meta">{{ lr.reason|truncatechars:90 }}{% if lr.review_note %} &mdash; Note: {{ lr.review_note }}{% endif %}</div>
+                  </div>
+                  <div style="display:flex; align-items:center; gap:8px;">
+                    {% if lr.supporting_document %}<a href="{% url 'serve_leave_doc' lr.id %}" target="_blank" rel="noopener" style="font-size:12px; color:var(--royal); font-weight:700;">Proof</a>{% endif %}
+                    <span class="pill {% if lr.status == 'approved' %}pill-ok{% elif lr.status == 'rejected' %}pill-low{% endif %}">{{ lr.status|title }}</span>
+                  </div>
+                </div>
+              </div>
+            {% endfor %}
+          </section>
+        {% endif %}
+
+        {% if recent_receipts %}
+          <section class="card">
+            <h2 style="margin:0 0 10px; font-size:16px;">Recent Verification Receipts</h2>
+            {% for rec in recent_receipts %}
+              <div class="course-item" style="margin-bottom:8px;">
+                <div class="course-top">
+                  <div>
+                    <div class="course-name">{{ rec.session.course.code }} — {{ rec.session.room }}</div>
+                    <div class="course-meta">{{ rec.marked_at|date:"d M Y, H:i" }} &bull; {{ rec.status|title }}</div>
+                  </div>
+                  <a href="{% url 'student_receipt' rec.receipt_code %}" style="font-family:'JetBrains Mono',monospace; font-size:12px; font-weight:700; color:var(--royal); text-decoration:none;">SU-{{ rec.receipt_code|stringformat:"s"|slice:":8"|upper }} &rarr;</a>
+                </div>
+              </div>
+            {% endfor %}
+          </section>
+        {% endif %}
       {% endif %}
     </main>
 
     <footer class="foot">&copy; 2026 {{ institution_name }}, {{ institution_location }}</footer>
 
-    <script src="{% static 'FacultyView/js/my-attendance.js' %}?v=1.0" defer></script>
+    <script src="{% static 'FacultyView/js/my-attendance.js' %}?v=1.1" defer></script>
   </body>
 </html>

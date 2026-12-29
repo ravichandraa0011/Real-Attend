@@ -19,6 +19,8 @@ media/
 .env
 .env.*
 !.env.example
+EXAM_CREDENTIALS_LOCAL.md
+exports/
 
 # OS / Editor
 .DS_Store

@@ -1,18 +1,102 @@
+import base64
+import binascii
 import hashlib
 import io
+import ipaddress
+import logging
 import math
 import socket
 import uuid
 from functools import wraps
 
 import qrcode
+from PIL import Image, ImageOps, UnidentifiedImageError
 from django.conf import settings
 from django.contrib.auth.views import redirect_to_login
 from django.core.cache import cache
+from django.core.files.base import ContentFile
 from django.http import HttpResponseForbidden, JsonResponse
 from django.urls import reverse
 
 from .models import AttendanceSession, AuditLog
+
+logger = logging.getLogger(__name__)
+
+ALLOWED_IMAGE_FORMATS = {"JPEG", "PNG", "WEBP"}
+ALLOWED_LEAVE_EXTENSIONS = {".pdf", ".jpg", ".jpeg", ".png"}
+
+
+def sanitize_image_file(uploaded_file, max_px: int = 640, max_bytes: int = 2 * 1024 * 1024) -> ContentFile:
+    """Validate, EXIF-orient, resize, and re-encode an uploaded image to a clean JPEG."""
+    if not uploaded_file:
+        raise ValueError("No image file provided.")
+    if uploaded_file.size > max_bytes:
+        raise ValueError(f"Image must be smaller than {max_bytes // (1024 * 1024)} MB.")
+    raw = uploaded_file.read()
+    return _reencode_image_bytes(raw, max_px=max_px)
+
+
+def decode_data_url_photo(data_url: str, max_px: int = 640, max_bytes: int = 2 * 1024 * 1024) -> ContentFile:
+    """Decode a browser canvas data URL (data:image/jpeg;base64,...) into a sanitized JPEG ContentFile."""
+    text = (data_url or "").strip()
+    if not text.startswith("data:image/") or ";base64," not in text:
+        raise ValueError("Invalid captured photo format.")
+    _, b64_payload = text.split(";base64,", 1)
+    if len(b64_payload) > int(max_bytes * 1.45):
+        raise ValueError("Captured photo is too large. Please retake.")
+    try:
+        raw = base64.b64decode(b64_payload, validate=True)
+    except (binascii.Error, ValueError) as exc:
+        raise ValueError("Could not decode captured photo.") from exc
+    if len(raw) > max_bytes:
+        raise ValueError(f"Photo must be smaller than {max_bytes // (1024 * 1024)} MB.")
+    return _reencode_image_bytes(raw, max_px=max_px)
+
+
+def _reencode_image_bytes(raw: bytes, max_px: int = 640) -> ContentFile:
+    try:
+        with Image.open(io.BytesIO(raw)) as img:
+            fmt = (img.format or "").upper()
+            if fmt not in ALLOWED_IMAGE_FORMATS:
+                raise ValueError("Only JPG, PNG, or WebP images are supported.")
+            if img.width < 64 or img.height < 64:
+                raise ValueError("Image resolution is too low (minimum 64×64 pixels).")
+            if img.width > 6000 or img.height > 6000:
+                raise ValueError("Image dimensions are too large.")
+            img = ImageOps.exif_transpose(img)
+            if img.mode in ("RGBA", "LA", "P"):
+                bg = Image.new("RGB", img.size, (255, 255, 255))
+                alpha = img.convert("RGBA").split()[-1]
+                bg.paste(img.convert("RGB"), mask=alpha)
+                img = bg
+            elif img.mode != "RGB":
+                img = img.convert("RGB")
+            img.thumbnail((max_px, max_px), Image.Resampling.LANCZOS)
+            out = io.BytesIO()
+            img.save(out, format="JPEG", quality=82, optimize=True)
+            return ContentFile(out.getvalue(), name=f"{uuid.uuid4().hex}.jpg")
+    except (UnidentifiedImageError, OSError) as exc:
+        raise ValueError("Uploaded file is not a valid image.") from exc
+
+
+def validate_leave_upload(uploaded_file, max_bytes: int = 5 * 1024 * 1024):
+    """Validate Leave/OD supporting document by extension AND magic bytes; re-encode images."""
+    if not uploaded_file:
+        return None
+    if uploaded_file.size > max_bytes:
+        raise ValueError("Supporting document must be 5 MB or smaller.")
+    name = (uploaded_file.name or "").lower()
+    ext = "." + name.rsplit(".", 1)[-1] if "." in name else ""
+    if ext not in ALLOWED_LEAVE_EXTENSIONS:
+        raise ValueError("Only PDF, JPG, or PNG files are allowed.")
+    head = uploaded_file.read(16)
+    uploaded_file.seek(0)
+    if ext == ".pdf":
+        if not head.startswith(b"%PDF-"):
+            raise ValueError("File claims to be PDF but does not have a valid PDF header.")
+        return uploaded_file
+    # Re-encode JPG/PNG via Pillow to strip EXIF and block polyglot payloads
+    return sanitize_image_file(uploaded_file, max_px=1600, max_bytes=max_bytes)
 
 
 def haversine_meters(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
@@ -56,7 +140,7 @@ def log_audit(request, action: str, target: str = "", details: str = "") -> None
             ip_address=get_client_ip(request),
         )
     except Exception:
-        pass
+        logger.exception("Failed to write AuditLog entry for action=%s target=%s", action, target)
 
 
 def detect_local_ip() -> str:
@@ -112,9 +196,6 @@ def api_staff_required(view_func):
             return JsonResponse({"error": "Faculty privileges required."}, status=403)
         return view_func(request, *args, **kwargs)
     return _wrapped
-
-
-import ipaddress
 
 
 def _valid_ip(candidate: str) -> str:
@@ -291,10 +372,8 @@ def generate_qr_png_bytes(url: str, fill_color: str = "#0B2545", back_color: str
 
 
 def sync_static_qr_file(url: str) -> None:
-    """Keep FacultyView/static/FacultyView/qrcode.png refreshed."""
-    target = settings.BASE_DIR / "FacultyView" / "static" / "FacultyView" / "qrcode.png"
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_bytes(generate_qr_png_bytes(url))
+    """Deprecated no-op: live QR PNGs must never be exposed in public /static/."""
+    return None
 
 
 def calculate_absence_streak(session_ids_ordered: list, attended_session_ids: set) -> int:
@@ -391,6 +470,11 @@ def serialize_session_state(request, session: AttendanceSession) -> dict:
                 "ip_address": rec.ip_address if rec else "",
                 "distance_m": rec.distance_m if rec else None,
                 "anomaly_score": compute_anomaly_score(rec),
+                "has_photo": bool(student.profile_photo),
+                "photo_url": reverse("serve_student_photo", args=[student.s_roll]) if student.profile_photo else "",
+                "has_selfie": bool(rec and rec.verification_photo),
+                "selfie_url": reverse("serve_record_selfie", args=[rec.receipt_code]) if (rec and rec.verification_photo) else "",
+                "receipt_code": str(rec.receipt_code) if rec else "",
             }
         )
 
@@ -429,6 +513,7 @@ def serialize_session_state(request, session: AttendanceSession) -> dict:
         "enable_geofence": session.enable_geofence,
         "geofence_radius_m": session.geofence_radius_m,
         "enforce_geofence": session.enforce_geofence,
+        "require_selfie": session.require_selfie,
         "present_count": present_count,
         "pending_count": pending_count,
         "absent_count": max(0, total_eligible - present_count),

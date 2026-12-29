@@ -1,0 +1,140 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0B2545" />
+    <title>Faculty Registration — {{ institution_name }}</title>
+    <link rel="preload" href="{% static 'FacultyView/fonts/PlusJakartaSans-latin.woff2' %}" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="{% static 'FacultyView/fonts.css' %}?v=1.0" />
+    <link rel="stylesheet" href="{% static 'FacultyView/su_platform.css' %}?v=5.0" />
+    <script src="{% static 'FacultyView/js/theme-init.js' %}?v=1.0"></script>
+  </head>
+  <body class="portal-body">
+    <header class="unav">
+      <div class="unav-inner">
+        <a href="{% url 'login' %}" class="unav-brand">
+          <div class="unav-brand-copy">
+            <strong>Real-Attend Faculty</strong>
+            <span>{{ institution_name }}</span>
+          </div>
+        </a>
+        <div class="unav-actions">
+          <a href="{% url 'login' %}" class="btn btn-outline btn-sm">Faculty Sign In</a>
+          <a href="{% url 'student_portal' %}" class="btn btn-quiet btn-sm">Student Portal</a>
+          <button type="button" class="unav-icon-btn" id="themeToggleBtn" aria-label="Toggle dark mode"><span id="themeIcon">&#9790;</span></button>
+        </div>
+      </div>
+    </header>
+
+    <main class="page-container auth-split-wrap">
+      <section class="panel auth-form-card">
+        <div class="panel-body">
+          {% if submitted %}
+            <div class="confirm-state">
+              <div class="confirm-circle">
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M20 6L9 17l-5-5"/></svg>
+              </div>
+              <h1 class="auth-heading">Application Submitted</h1>
+              <p class="student-meta" style="margin-top:8px; max-width:44ch; margin-inline:auto;">
+                Your faculty request has been queued for <strong>HoD / Admin approval</strong>. Once approved in <span class="mono">/approvals/</span>, you can sign in to launch attendance sessions.
+              </p>
+              <div class="portal-cta-row" style="justify-content:center; margin-top:20px;">
+                <a href="{% url 'login' %}" class="btn btn-primary">Return to Faculty Login</a>
+              </div>
+            </div>
+          {% else %}
+            <h1 class="auth-heading">Request Faculty Account</h1>
+            <p class="student-meta" style="margin:4px 0 18px;">New faculty registrations stay pending until approved by the HoD (<span class="mono">hod.cse</span>) to prevent unauthorized access.</p>
+            {% if error %}
+              <div class="alert alert-error" role="alert">{{ error }}</div>
+            {% endif %}
+            <form method="POST" enctype="multipart/form-data">
+              {% csrf_token %}
+              <div class="form-grid">
+                <div class="field">
+                  <label for="id_full_name">Full Name</label>
+                  <input type="text" id="id_full_name" name="full_name" value="{{ form.full_name }}" placeholder="e.g., Prof. Anita Deshmukh" required />
+                </div>
+                <div class="field">
+                  <label for="id_emp">Employee / Faculty ID</label>
+                  <input type="text" id="id_emp" name="employee_id" value="{{ form.employee_id }}" placeholder="e.g., SU-CSE-042" />
+                </div>
+              </div>
+
+              <div class="form-grid">
+                <div class="field">
+                  <label for="id_user">Preferred Username</label>
+                  <input type="text" id="id_user" name="username" value="{{ form.username }}" placeholder="e.g., prof.anita" required />
+                </div>
+                <div class="field">
+                  <label for="id_email">Official Email</label>
+                  <input type="email" id="id_email" name="email" value="{{ form.email }}" placeholder="anita@sharnbasvauniversity.edu.in" required />
+                </div>
+              </div>
+
+              <div class="form-grid">
+                <div class="field">
+                  <label for="id_dept">Department</label>
+                  <select id="id_dept" name="department">
+                    {% for b in branches %}
+                      <option value="{{ b.id }}" {% if form.department == b.id|stringformat:"s" or form.department == b.name %}selected{% endif %}>{{ b.code }} — {{ b.name }}</option>
+                    {% endfor %}
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="id_desig">Designation</label>
+                  <input type="text" id="id_desig" name="designation" value="{{ form.designation }}" placeholder="Assistant Professor" />
+                </div>
+              </div>
+
+              <div class="form-grid">
+                <div class="field">
+                  <label for="id_pw">Password (min 8 chars)</label>
+                  <input type="password" id="id_pw" name="password" minlength="8" autocomplete="new-password" required />
+                </div>
+                <div class="field">
+                  <label for="id_pw2">Confirm Password</label>
+                  <input type="password" id="id_pw2" name="confirm_password" minlength="8" autocomplete="new-password" required />
+                </div>
+              </div>
+
+              <div class="selfie-box" data-selfie-widget data-required="false">
+                <div class="selfie-head">
+                  <strong>Faculty Profile Photo (Optional)</strong>
+                  <span class="student-meta">Displayed inside the HoD approval queue for identity confirmation.</span>
+                </div>
+                <div class="selfie-stage">
+                  <div class="selfie-placeholder" data-selfie-placeholder>No photo selected</div>
+                  <video data-selfie-video autoplay playsinline muted hidden></video>
+                  <canvas data-selfie-canvas hidden></canvas>
+                  <img data-selfie-preview alt="Faculty photo preview" hidden />
+                </div>
+                <input type="hidden" name="selfie_data" data-selfie-data />
+                <div class="selfie-actions">
+                  <button type="button" class="btn btn-outline btn-sm" data-selfie-start>Open Camera</button>
+                  <button type="button" class="btn btn-gold btn-sm" data-selfie-snap hidden>Capture Photo</button>
+                  <button type="button" class="btn btn-outline btn-sm" data-selfie-retake hidden>Retake</button>
+                  <label class="btn btn-quiet btn-sm selfie-upload-lbl">
+                    Upload Photo
+                    <input type="file" name="photo" accept="image/jpeg,image/png,image/webp" data-selfie-file hidden />
+                  </label>
+                </div>
+                <div class="selfie-status" data-selfie-status role="status" aria-live="polite"></div>
+              </div>
+
+              <div class="auth-submit-row">
+                <button type="submit" class="btn btn-gold" style="width:100%;">Submit Registration for HoD Approval</button>
+              </div>
+            </form>
+            <p class="auth-alt-line">Already approved? <a href="{% url 'login' %}">Sign in to Faculty Console &rarr;</a></p>
+          {% endif %}
+        </div>
+      </section>
+    </main>
+
+    <script src="{% static 'FacultyView/js/app-shell.js' %}?v=1.4" defer></script>
+    <script src="{% static 'FacultyView/js/selfie-capture.js' %}?v=1.0" defer></script>
+  </body>
+</html>

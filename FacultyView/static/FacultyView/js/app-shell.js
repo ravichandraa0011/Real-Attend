@@ -314,6 +314,33 @@ document.addEventListener("DOMContentLoaded", () => {
   window.SU.initSegmentedControls();
   window.SU.portalModals();
   window.SU.enhanceSelects();
+  // Hydrate CSP- and VS-Code-safe data-width / data-left / data-flex styles
+  document.querySelectorAll("[data-width]").forEach((el) => {
+    const v = Math.max(0, Math.min(100, parseFloat(el.dataset.width || "0") || 0));
+    el.style.width = `${v}%`;
+  });
+  document.querySelectorAll("[data-left]").forEach((el) => {
+    const v = Math.max(0, Math.min(100, parseFloat(el.dataset.left || "0") || 0));
+    el.style.left = `${v}%`;
+  });
+  document.querySelectorAll("[data-flex]").forEach((el) => {
+    const v = Math.max(0, parseFloat(el.dataset.flex || "0") || 0);
+    el.style.flex = String(v);
+  });
+  // Subtle GPU-composited 3D tilt on .tilt-card elements (respects reduced motion)
+  if (!window.SU.reducedMotion() && window.matchMedia("(pointer: fine)").matches) {
+    document.querySelectorAll(".tilt-card").forEach((card) => {
+      card.addEventListener("pointermove", (e) => {
+        const r = card.getBoundingClientRect();
+        const px = (e.clientX - r.left) / r.width - 0.5;
+        const py = (e.clientY - r.top) / r.height - 0.5;
+        card.style.transform = `perspective(900px) rotateX(${(-py * 3).toFixed(2)}deg) rotateY(${(px * 3).toFixed(2)}deg) translateY(-2px)`;
+      });
+      card.addEventListener("pointerleave", () => {
+        card.style.transform = "";
+      });
+    });
+  }
 });
 
 // Portal every .modal-backdrop to document.body & lock scroll when any modal is open

@@ -122,14 +122,48 @@
         margin: 0 auto;
       }
 
-      /* Precision Viewfinder QR Stage */
+      .qr-ring-shell {
+        position: relative;
+        padding: 5px;
+        border-radius: 32px;
+        overflow: hidden;
+        background: rgba(223, 168, 57, 0.2);
+        box-shadow: 0 36px 90px rgba(0, 0, 0, 0.48);
+      }
+      .qr-ring-shell::before {
+        content: "";
+        position: absolute;
+        inset: -60%;
+        background: conic-gradient(
+          from 0deg,
+          transparent 0deg,
+          rgba(223, 168, 57, 0.95) 55deg,
+          rgba(253, 230, 138, 1) 80deg,
+          transparent 130deg,
+          rgba(19, 64, 116, 0.65) 210deg,
+          rgba(223, 168, 57, 0.85) 270deg,
+          transparent 330deg
+        );
+        animation: qrRingSpin 6.5s linear infinite;
+        pointer-events: none;
+      }
+      @keyframes qrRingSpin {
+        from { transform: rotate(0deg); }
+        to { transform: rotate(360deg); }
+      }
+      .qr-ring-shell > .qr-card {
+        position: relative;
+        z-index: 1;
+        box-shadow: none;
+      }
+      /* Precision Viewfinder QR Stage (white plate stays 100% stationary for instant scanning) */
       .qr-card {
         position: relative;
         background: #FFFFFF;
         border-radius: 28px;
         padding: 26px 26px 22px;
         text-align: center;
-        box-shadow: 0 36px 90px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.18);
+        box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.18);
       }
       .qr-corner {
         position: absolute;
@@ -363,7 +397,7 @@
         .proj-foot { display: none; }
       }
       @media (prefers-reduced-motion: reduce) {
-        .live-dot, .proj-cell.just-filled { animation: none; }
+        .live-dot, .proj-cell.just-filled, .qr-ring-shell::before { animation: none; }
         .qr-bar-fill, .qr-card img, .proj-cell { transition: none; }
       }
     </style>
@@ -396,14 +430,16 @@
     </header>
 
     <main class="proj-main">
-      <div class="qr-card">
-        <span class="qr-corner tl" aria-hidden="true"></span>
-        <span class="qr-corner tr" aria-hidden="true"></span>
-        <span class="qr-corner bl" aria-hidden="true"></span>
-        <span class="qr-corner br" aria-hidden="true"></span>
-        <img id="projQr" src="{% url 'api_session_qr' session.id %}?t={{ state.qr_token }}" alt="Attendance QR Code" />
-        <div class="qr-bar"><div class="qr-bar-fill" id="projBar"></div></div>
-        <div class="qr-timer-text" id="projTimer">Refreshes in {{ state.seconds_remaining }}s</div>
+      <div class="qr-ring-shell">
+        <div class="qr-card">
+          <span class="qr-corner tl" aria-hidden="true"></span>
+          <span class="qr-corner tr" aria-hidden="true"></span>
+          <span class="qr-corner bl" aria-hidden="true"></span>
+          <span class="qr-corner br" aria-hidden="true"></span>
+          <img id="projQr" src="{% url 'api_session_qr' session.id %}?t={{ state.qr_token }}" alt="Attendance QR Code" />
+          <div class="qr-bar"><div class="qr-bar-fill" id="projBar"></div></div>
+          <div class="qr-timer-text" id="projTimer">Refreshes in {{ state.seconds_remaining }}s</div>
+        </div>
       </div>
 
       <div class="info-col">
@@ -462,7 +498,7 @@
       <span><span class="kbd">F</span> Fullscreen &nbsp;&bull;&nbsp; <span class="kbd">S</span> Sound &nbsp;&bull;&nbsp; <span class="kbd">Esc</span> Exit</span>
     </footer>
 
-    <script type="application/json" id="projectorStateJson">{{ state_json|safe }}</script>
-    <script src="{% static 'FacultyView/js/projector.js' %}?v=1.0" defer></script>
+    {{ state_data|json_script:"projectorStateJson" }}
+    <script src="{% static 'FacultyView/js/projector.js' %}?v=1.1" defer></script>
   </body>
 </html>

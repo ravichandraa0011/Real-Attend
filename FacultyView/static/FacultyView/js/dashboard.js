@@ -152,6 +152,9 @@
       const confirmBtn = row.status === "pending"
         ? `<button type="button" class="btn btn-success-soft btn-sm" data-confirm-roll="${escapeHtml(row.roll)}" style="margin-right:4px; padding:4px 9px; font-size:11.5px;">Confirm</button>`
         : "";
+      const photoBtn = (row.has_photo || row.has_selfie)
+        ? `<button type="button" class="btn btn-outline btn-sm" data-photo-roll="${escapeHtml(row.roll)}" title="Compare reference & check-in photo" style="margin-right:4px; padding:4px 9px; font-size:11.5px;">Photo</button>`
+        : "";
 
       const flash = activeFlashes.get(row.roll);
       const flashCls = flash && flash.expires > Date.now() ? flash.cls : "";
@@ -173,6 +176,7 @@
           <td class="mono student-meta">${row.marked_at ? escapeHtml(row.marked_at) : "—"}</td>
           <td>${methodBadge}</td>
           <td style="text-align:right; white-space:nowrap;">
+            ${photoBtn}
             ${confirmBtn}
             <button type="button" class="btn btn-outline btn-sm" data-late-roll="${escapeHtml(row.roll)}" title="Mark as Late" style="margin-right:4px; padding:4px 9px; font-size:11.5px;">Late</button>
             <button type="button" class="toggle-btn ${row.present ? "is-present" : ""}" data-toggle-roll="${escapeHtml(row.roll)}">${row.present ? "Marked" : "Mark Present"}</button>
@@ -189,6 +193,9 @@
     });
     tbody.querySelectorAll("[data-confirm-roll]").forEach((btn) => {
       btn.addEventListener("click", () => setStudentStatus(btn.dataset.confirmRoll, "confirm"));
+    });
+    tbody.querySelectorAll("[data-photo-roll]").forEach((btn) => {
+      btn.addEventListener("click", () => openPhotoCompare(btn.dataset.photoRoll));
     });
   }
 
@@ -247,6 +254,8 @@
       lifeBtn.textContent = state.is_active ? "End Session" : "Reopen";
       lifeBtn.className = "btn btn-sm " + (state.is_active ? "btn-danger-outline" : "btn-success-soft");
     }
+    const ringShell = document.getElementById("dashQrRingShell");
+    if (ringShell) ringShell.classList.toggle("is-closed", !state.is_active);
 
     const rotBtn = document.getElementById("rotateQrBtn");
     if (rotBtn) rotBtn.disabled = !state.is_active;
@@ -553,17 +562,109 @@
     }
   });
 
+  // Photo Verification Compare Modal
+  const photoModal = document.getElementById("photoCompareModal");
+  function openPhotoCompare(roll) {
+    const row = (state?.roster || []).find((r) => r.roll === roll);
+    if (!row || !photoModal) return;
+    const title = document.getElementById("photoCompareTitle");
+    const refImg = document.getElementById("compareRefImg");
+    const refEmpty = document.getElementById("compareRefEmpty");
+    const liveImg = document.getElementById("compareLiveImg");
+    const liveEmpty = document.getElementById("compareLiveEmpty");
+    const meta = document.getElementById("compareMeta");
+    if (title) title.textContent = `${row.roll} — ${row.name}`;
+    if (row.photo_url) { refImg.src = row.photo_url; refImg.hidden = false; refEmpty.hidden = true; }
+    else { refImg.hidden = true; refEmpty.hidden = false; }
+    if (row.selfie_url) { liveImg.src = row.selfie_url; liveImg.hidden = false; liveEmpty.hidden = true; }
+    else { liveImg.hidden = true; liveEmpty.hidden = false; }
+    if (meta) meta.textContent = `Status: ${row.status.toUpperCase()}${row.marked_at ? " • Marked at " + row.marked_at : ""}${row.flag_reason ? " • " + row.flag_reason : ""}`;
+    photoModal.classList.add("open");
+  }
+  document.getElementById("closePhotoCompareModal")?.addEventListener("click", () => photoModal?.classList.remove("open"));
+  photoModal?.addEventListener("click", (e) => { if (e.target === photoModal) photoModal.classList.remove("open"); });
+
+  // Demo Simulator Actions (DEBUG / superuser only)
+  document.querySelectorAll("[data-simulate]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      bulkOverflowMenu?.classList.remove("open");
+      bulkMenuBtn?.setAttribute("aria-expanded", "false");
+      if (!state) return;
+      const mode = btn.dataset.simulate;
+      try {
+        const res = await fetch(`/api/sessions/${state.session_id}/simulate/`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-CSRFToken": window.SU.getCookie("csrftoken") },
+          body: JSON.stringify({ mode }),
+        });
+        const data = await res.json();
+        if (data.ok) {
+          applyState(data.state);
+          window.SU.toast(
+            mode === "proxy"
+              ? `Simulated proxy alert: ${data.simulated_roll} (pending review)`
+              : `Simulated QR check-in: ${data.simulated_name} (${data.simulated_roll})`,
+            mode === "proxy" ? "default" : "success"
+          );
+        } else {
+          window.SU.toast(data.error || "Simulation failed.", "error");
+        }
+      } catch (_) {
+        window.SU.toast("Could not run simulator.", "error");
+      }
+    });
+  });
+
+  // Reopen Session Modal (API requires a reason on same calendar day)
+  const reopenModal = document.getElementById("reopenSessionModal");
+  const reopenForm = document.getElementById("reopenSessionForm");
+  const reopenInput = document.getElementById("reopenReasonInput");
+  const closeReopenModal = () => reopenModal?.classList.remove("open");
+  document.getElementById("closeReopenModal")?.addEventListener("click", closeReopenModal);
+  document.getElementById("cancelReopenModal")?.addEventListener("click", closeReopenModal);
+  reopenModal?.addEventListener("click", (e) => { if (e.target === reopenModal) closeReopenModal(); });
+
+  reopenForm?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const reason = (reopenInput?.value || "").trim();
+    if (!reason) return;
+    try {
+      const res = await fetch(`/api/sessions/${state.session_id}/reopen/`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-CSRFToken": window.SU.getCookie("csrftoken") },
+        body: JSON.stringify({ reason }),
+      });
+      const data = await res.json();
+      if (data.ok) {
+        closeReopenModal();
+        reopenInput.value = "";
+        applyState(data.state);
+        window.SU.toast("Session reopened and logged.", "success");
+      } else {
+        window.SU.toast(data.error || "Could not reopen session.", "error");
+      }
+    } catch (_) {
+      window.SU.toast("Could not reopen session.", "error");
+    }
+  });
+
   document.getElementById("sessionLifecycleBtn")?.addEventListener("click", async () => {
-    const endpoint = state.is_active ? "end" : "reopen";
-    if (state.is_active && !confirm("End this attendance session? Students will no longer be able to scan in.")) return;
-    const res = await fetch(`/api/sessions/${state.session_id}/${endpoint}/`, {
+    if (!state.is_active) {
+      reopenModal?.classList.add("open");
+      setTimeout(() => reopenInput?.focus(), 60);
+      return;
+    }
+    if (!confirm("End this attendance session? Students will no longer be able to scan in.")) return;
+    const res = await fetch(`/api/sessions/${state.session_id}/end/`, {
       method: "POST",
       headers: { "X-CSRFToken": window.SU.getCookie("csrftoken") },
     });
     const data = await res.json();
     if (data.ok) {
       applyState(data.state);
-      window.SU.toast(state.is_active ? "Session reopened." : "Session closed.");
+      window.SU.toast("Session closed.");
+    } else {
+      window.SU.toast(data.error || "Could not close session.", "error");
     }
   });
 
@@ -619,6 +720,7 @@
       notes: form.notes.value,
       require_pin: form.require_pin.checked,
       block_duplicate_device: form.block_duplicate_device.checked,
+      require_selfie: Boolean(form.require_selfie?.checked),
       enable_geofence: form.enable_geofence.checked,
       enforce_geofence: form.enforce_geofence.checked,
       latitude: form.latitude.value,

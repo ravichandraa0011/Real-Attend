@@ -2,16 +2,18 @@ import csv
 import hashlib
 import io
 import json
+import math
+import mimetypes
 import re
 import time
 from collections import defaultdict
 from datetime import timedelta
 
 from django.conf import settings
-from django.contrib.auth import authenticate, login, logout
+from django.contrib.auth import authenticate, get_user_model, login, logout
 from django.db import IntegrityError
 from django.db.models import Count, Q
-from django.http import HttpResponse, JsonResponse
+from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -24,6 +26,7 @@ from .models import (
     AuditLog,
     Branch,
     Course,
+    FacultyApplication,
     InterventionNote,
     LeaveRequest,
     Section,
@@ -39,15 +42,16 @@ from .utils import (
     clear_login_failures,
     compute_anomaly_score,
     csv_safe,
+    decode_data_url_photo,
     generate_qr_png_bytes,
     get_client_ip,
     is_login_locked,
     log_audit,
     record_login_failure,
     risk_tier,
+    sanitize_image_file,
     serialize_session_state,
     staff_required,
-    sync_static_qr_file,
     user_owns_course,
     user_owns_session,
 )
@@ -100,19 +104,255 @@ def login_view(request):
                     return redirect(next_url)
                 return redirect("faculty_view")
             record_login_failure(username, ip_addr)
+            log_audit(request, "auth.login_failed", username or "unknown", "Invalid faculty credentials")
             error = "Invalid faculty credentials. Please verify your username and password."
 
     return render(
         request,
         "FacultyView/login.html",
-        {"error": error, "next": next_url},
+        {"error": error, "next": next_url, "debug_mode": settings.DEBUG},
     )
 
 
 @require_POST
 def logout_view(request):
+    if request.user.is_authenticated:
+        log_audit(request, "auth.logout", request.user.username, "Faculty sign out")
     logout(request)
     return redirect("login")
+
+
+def faculty_register_view(request):
+    """Self-service faculty registration queued for HoD / Superuser approval."""
+    if request.user.is_authenticated and request.user.is_staff:
+        return redirect("faculty_view")
+
+    error = ""
+    submitted = False
+    form_data = {"full_name": "", "username": "", "email": "", "department": "Computer Science & Engineering", "designation": "Assistant Professor", "employee_id": ""}
+    branches = Branch.objects.all().order_by("code")
+
+    if request.method == "POST":
+        full_name = request.POST.get("full_name", "").strip()[:120]
+        username = request.POST.get("username", "").strip().lower()[:60]
+        email = request.POST.get("email", "").strip().lower()[:120]
+        department = request.POST.get("department", "").strip()[:80]
+        designation = request.POST.get("designation", "Assistant Professor").strip()[:80]
+        employee_id = request.POST.get("employee_id", "").strip().upper()[:40]
+        password = request.POST.get("password", "")
+        confirm = request.POST.get("confirm_password", "")
+        photo_file = request.FILES.get("photo")
+        selfie_data = request.POST.get("selfie_data", "").strip()
+
+        form_data = {
+            "full_name": full_name,
+            "username": username,
+            "email": email,
+            "department": department,
+            "designation": designation,
+            "employee_id": employee_id,
+        }
+        User = get_user_model()
+        if not full_name or not username or not email:
+            error = "Full name, username, and institutional email are required."
+        elif not re.match(r"^[a-z0-9._-]{3,40}$", username):
+            error = "Username must be 3–40 lowercase letters, digits, dots, underscores, or hyphens."
+        elif len(password) < 8:
+            error = "Password must be at least 8 characters long."
+        elif password != confirm:
+            error = "Passwords do not match."
+        elif User.objects.filter(username__iexact=username).exists():
+            error = f"Username '{username}' is already taken. Choose a different username."
+        elif "@" not in email:
+            error = "Please enter a valid email address."
+        else:
+            cleaned_photo = None
+            try:
+                if selfie_data:
+                    cleaned_photo = decode_data_url_photo(selfie_data)
+                elif photo_file:
+                    cleaned_photo = sanitize_image_file(photo_file)
+            except ValueError as exc:
+                error = str(exc)
+
+            if not error:
+                dept_obj = (
+                    Branch.objects.filter(id=department).first()
+                    if str(department).isdigit()
+                    else Branch.objects.filter(Q(code__iexact=department) | Q(name__iexact=department)).first()
+                )
+                if not employee_id:
+                    employee_id = f"SU-{username.upper()[:16]}"
+                if FacultyApplication.objects.filter(employee_id=employee_id).exists():
+                    error = f"Employee ID '{employee_id}' already has an application."
+                else:
+                    name_parts = full_name.split(None, 1)
+                    user = User.objects.create_user(
+                        username=username,
+                        email=email,
+                        password=password,
+                        first_name=name_parts[0][:30],
+                        last_name=(name_parts[1][:30] if len(name_parts) > 1 else ""),
+                        is_staff=False,
+                        is_superuser=False,
+                        is_active=True,
+                    )
+                    FacultyApplication.objects.create(
+                        user=user,
+                        full_name=full_name,
+                        email=email,
+                        department=dept_obj,
+                        designation=designation or "Assistant Professor",
+                        employee_id=employee_id,
+                        profile_photo=cleaned_photo,
+                        status=FacultyApplication.STATUS_PENDING,
+                    )
+                    log_audit(request, "faculty.register", username, f"dept={dept_obj.code if dept_obj else ''} emp={employee_id}")
+                    submitted = True
+
+    return render(
+        request,
+        "FacultyView/faculty_register.html",
+        {"error": error, "submitted": submitted, "form": form_data, "branches": branches},
+    )
+
+
+@staff_required
+def faculty_approvals_view(request):
+    """HoD / Superuser queue to approve or reject faculty registration requests."""
+    if not request.user.is_superuser:
+        return custom_403(request, None)
+
+    notice = ""
+    error = ""
+    if request.method == "POST":
+        app_id = request.POST.get("application_id", "")
+        decision = request.POST.get("decision", "")
+        review_note = request.POST.get("review_note", "").strip()[:240]
+        course_ids = request.POST.getlist("course_ids")
+        try:
+            app = FacultyApplication.objects.select_related("user").get(id=app_id)
+        except (FacultyApplication.DoesNotExist, ValueError):
+            error = "Application record not found."
+        else:
+            if decision == FacultyApplication.STATUS_APPROVED:
+                app.status = FacultyApplication.STATUS_APPROVED
+                app.reviewed_by = request.user.username
+                app.review_note = review_note
+                app.reviewed_at = timezone.now()
+                app.save(update_fields=["status", "reviewed_by", "review_note", "reviewed_at"])
+                app.user.is_staff = True
+                app.user.save(update_fields=["is_staff"])
+                if course_ids:
+                    Course.objects.filter(id__in=course_ids).update(faculty=app.user, faculty_name=app.full_name)
+                log_audit(request, "faculty.approve", app.user.username, f"courses={len(course_ids)}")
+                notice = f"Approved {app.full_name} ({app.user.username}) as faculty."
+            elif decision == FacultyApplication.STATUS_REJECTED:
+                app.status = FacultyApplication.STATUS_REJECTED
+                app.reviewed_by = request.user.username
+                app.review_note = review_note
+                app.reviewed_at = timezone.now()
+                app.save(update_fields=["status", "reviewed_by", "review_note", "reviewed_at"])
+                app.user.is_staff = False
+                app.user.save(update_fields=["is_staff"])
+                log_audit(request, "faculty.reject", app.user.username, review_note or "Rejected by HoD")
+                notice = f"Rejected application for {app.full_name}."
+
+    applications = list(FacultyApplication.objects.select_related("user").all())
+    courses = list(Course.objects.select_related("branch", "year", "section").all().order_by("code"))
+    return render(
+        request,
+        "FacultyView/approvals.html",
+        {
+            "active_nav": "approvals",
+            "applications": applications,
+            "pending_count": sum(1 for a in applications if a.status == FacultyApplication.STATUS_PENDING),
+            "approved_count": sum(1 for a in applications if a.status == FacultyApplication.STATUS_APPROVED),
+            "rejected_count": sum(1 for a in applications if a.status == FacultyApplication.STATUS_REJECTED),
+            "courses": courses,
+            "notice": notice,
+            "error": error,
+        },
+    )
+
+
+def _serve_protected_file(file_field, inline_safe: bool = False):
+    if not file_field:
+        raise Http404("File not found.")
+    try:
+        fh = file_field.open("rb")
+    except (OSError, ValueError) as exc:
+        raise Http404("File unavailable.") from exc
+    guessed, _ = mimetypes.guess_type(file_field.name)
+    content_type = guessed or "application/octet-stream"
+    resp = FileResponse(fh, content_type=content_type)
+    disp = "inline" if inline_safe else "attachment"
+    filename = file_field.name.rsplit("/", 1)[-1]
+    resp["Content-Disposition"] = f'{disp}; filename="{filename}"'
+    resp["X-Content-Type-Options"] = "nosniff"
+    resp["Content-Security-Policy"] = "default-src 'none'; sandbox"
+    resp["Cache-Control"] = "private, no-store, max-age=0"
+    return resp
+
+
+def serve_leave_doc(request, leave_id):
+    if not request.user.is_authenticated:
+        return custom_403(request, None)
+    lr = get_object_or_404(LeaveRequest.objects.select_related("student", "session", "session__course"), id=leave_id)
+    allowed = False
+    if request.user.is_superuser:
+        allowed = True
+    elif request.user.is_staff:
+        if lr.session:
+            allowed = user_owns_session(request.user, lr.session)
+        else:
+            allowed = Course.objects.filter(
+                faculty=request.user,
+                branch=lr.student.s_branch,
+                year=lr.student.s_year,
+                section=lr.student.s_section,
+            ).exists()
+    elif lr.student.user_id == request.user.id:
+        allowed = True
+    if not allowed:
+        return custom_403(request, None)
+    is_img = lr.supporting_document.name.lower().endswith((".jpg", ".jpeg", ".png")) if lr.supporting_document else False
+    return _serve_protected_file(lr.supporting_document, inline_safe=is_img)
+
+
+def serve_student_photo(request, s_roll):
+    if not request.user.is_authenticated:
+        return custom_403(request, None)
+    student = get_object_or_404(Student, s_roll=s_roll.upper())
+    if not (request.user.is_staff or student.user_id == request.user.id):
+        return custom_403(request, None)
+    return _serve_protected_file(student.profile_photo, inline_safe=True)
+
+
+def serve_record_selfie(request, receipt_code):
+    if not request.user.is_authenticated:
+        return custom_403(request, None)
+    rec = get_object_or_404(
+        AttendanceRecord.objects.select_related("student", "session", "session__course"),
+        receipt_code=receipt_code,
+    )
+    allowed = (
+        request.user.is_superuser
+        or (request.user.is_staff and user_owns_session(request.user, rec.session))
+        or (rec.student.user_id == request.user.id)
+    )
+    if not allowed:
+        return custom_403(request, None)
+    return _serve_protected_file(rec.verification_photo, inline_safe=True)
+
+
+def serve_faculty_app_photo(request, app_id):
+    if not request.user.is_authenticated:
+        return custom_403(request, None)
+    app = get_object_or_404(FacultyApplication, id=app_id)
+    if not (request.user.is_superuser or app.user_id == request.user.id):
+        return custom_403(request, None)
+    return _serve_protected_file(app.profile_photo, inline_safe=True)
 
 
 # ---------------------------------------------------------------------------
@@ -149,10 +389,6 @@ def faculty_dashboard(request):
     state = None
     if session:
         state = serialize_session_state(request, session)
-        try:
-            sync_static_qr_file(state["checkin_url"])
-        except OSError:
-            pass
 
     return render(
         request,
@@ -160,12 +396,14 @@ def faculty_dashboard(request):
         {
             "active_nav": "dashboard",
             "session": session,
-            "state_json": json.dumps(state) if state else "null",
+            "state_data": state,
             "state": state,
             "courses": courses,
             "recent_sessions": recent_sessions,
             "total_students": Student.objects.filter(is_active=True).count(),
-            "total_sessions": AttendanceSession.objects.count(),
+            "total_sessions": AttendanceSession.objects.filter(is_deleted=False).count(),
+            "can_simulate": bool(settings.DEBUG or request.user.is_superuser),
+            "pending_approvals": FacultyApplication.objects.filter(status=FacultyApplication.STATUS_PENDING).count() if request.user.is_superuser else 0,
         },
     )
 
@@ -182,7 +420,7 @@ def projector_view(request, session_id):
         {
             "session": session,
             "state": state,
-            "state_json": json.dumps(state),
+            "state_data": state,
         },
     )
     response["Cache-Control"] = "no-store"
@@ -192,8 +430,7 @@ def projector_view(request, session_id):
 @staff_required
 def history_view(request):
     course_filter = request.GET.get("course", "").strip()
-    courses = Course.objects.select_related("branch", "year", "section").all()
-
+    courses_qs = Course.objects.select_related("branch", "year", "section").all()
     sessions_qs = (
         AttendanceSession.objects.select_related(
             "course", "course__branch", "course__year", "course__section"
@@ -201,10 +438,17 @@ def history_view(request):
         .filter(is_deleted=False)
         .annotate(
             records_count=Count("records", filter=~Q(records__status=AttendanceRecord.STATUS_PENDING)),
-            flagged_total=Count("records", filter=Q(records__is_flagged=True)),
+            flagged_total=Count(
+                "records",
+                filter=Q(records__is_flagged=True, records__flag_resolved_at__isnull=True),
+            ),
         )
         .order_by("-started_at")
     )
+    if not request.user.is_superuser:
+        courses_qs = courses_qs.filter(faculty=request.user)
+        sessions_qs = sessions_qs.filter(course__faculty=request.user)
+    courses = list(courses_qs)
     if course_filter:
         sessions_qs = sessions_qs.filter(course__code=course_filter)
 
@@ -225,7 +469,7 @@ def history_view(request):
     for s in sessions:
         s.check_auto_expire()
         eligible = cohort_counts.get((s.course.branch_id, s.course.year_id, s.course.section_id), 0)
-        pct = round((s.records_count / eligible) * 100, 1) if eligible else 0.0
+        pct = min(100.0, round((s.records_count / eligible) * 100, 1)) if eligible else 0.0
         flagged = s.flagged_total
         total_flagged += flagged
         total_pct_sum += pct
@@ -236,6 +480,7 @@ def history_view(request):
                 "present": s.records_count,
                 "absent": max(0, eligible - s.records_count),
                 "percentage": pct,
+                "bar_width": min(100.0, pct),
                 "flagged": flagged,
             }
         )
@@ -265,7 +510,7 @@ def history_view(request):
             "avg_rate": avg_rate,
             "total_sessions": len(session_rows),
             "total_flagged": total_flagged,
-            "trend_json": json.dumps(trend_points),
+            "trend_points": trend_points,
         },
     )
 
@@ -412,8 +657,16 @@ def roster_view(request):
 
         elif action == "delete_course":
             cid = request.POST.get("course_id")
-            Course.objects.filter(id=cid).delete()
-            return redirect(f"{reverse('roster_view')}?notice=Course+removed")
+            course = Course.objects.filter(id=cid).first()
+            if not course:
+                error = "Course not found."
+            elif not user_owns_course(request.user, course):
+                error = "You do not have permission to delete this course."
+            else:
+                code = course.code
+                course.delete()
+                log_audit(request, "course.delete", code, "Removed course from roster")
+                return redirect(f"{reverse('roster_view')}?notice=Course+removed")
 
     return render(
         request,
@@ -562,10 +815,9 @@ def session_report_view(request, session_id):
 
 
 def add_manually(request):
-    """Legacy route: seamlessly redirect students to the active QR check-in page."""
-    active = AttendanceSession.objects.filter(is_active=True).first()
-    if active and not active.check_auto_expire():
-        return redirect("student_checkin", token=active.qr_token)
+    """Legacy route: never expose active QR tokens; direct users to the camera scanner."""
+    if AttendanceSession.objects.filter(is_active=True, is_deleted=False).exists():
+        return redirect("qr_scanner")
     return render(
         request,
         "StudentView/status.html",
@@ -669,12 +921,17 @@ def api_start_session(request):
 
     enable_geofence = str(payload.get("enable_geofence", "false")).lower() in ("true", "1", "yes", "on")
     enforce_geofence = str(payload.get("enforce_geofence", "false")).lower() in ("true", "1", "yes", "on")
+    require_selfie = str(payload.get("require_selfie", "false")).lower() in ("true", "1", "yes", "on")
     try:
         lat = float(payload["latitude"]) if payload.get("latitude") not in (None, "") else None
         lon = float(payload["longitude"]) if payload.get("longitude") not in (None, "") else None
         radius_m = max(20, min(2000, int(payload.get("geofence_radius_m", 100))))
     except (ValueError, TypeError):
         lat, lon, radius_m = None, None, 100
+    if lat is not None and (not math.isfinite(lat) or not (-90.0 <= lat <= 90.0)):
+        return JsonResponse({"error": "Classroom latitude must be between -90 and 90."}, status=400)
+    if lon is not None and (not math.isfinite(lon) or not (-180.0 <= lon <= 180.0)):
+        return JsonResponse({"error": "Classroom longitude must be between -180 and 180."}, status=400)
     if enable_geofence and (lat is None or lon is None):
         return JsonResponse(
             {"error": "Classroom GPS latitude and longitude are required when geofencing is enabled."},
@@ -695,9 +952,10 @@ def api_start_session(request):
         longitude=lon,
         geofence_radius_m=radius_m,
         enforce_geofence=enforce_geofence,
+        require_selfie=require_selfie,
         notes=notes,
     )
-    log_audit(request, "session.start", f"{course.code} ({room})", f"pin={require_pin} geo={enable_geofence} r={radius_m}m")
+    log_audit(request, "session.start", f"{course.code} ({room})", f"pin={require_pin} selfie={require_selfie} geo={enable_geofence} r={radius_m}m")
     return JsonResponse({"ok": True, "state": serialize_session_state(request, session)})
 
 
@@ -850,6 +1108,52 @@ def api_delete_session(request, session_id):
 
 @api_staff_required
 @require_POST
+def api_simulate_checkin(request, session_id):
+    """Demo-only live check-in simulator (clean QR scan or shared-device proxy alert)."""
+    if not (settings.DEBUG or request.user.is_superuser):
+        return JsonResponse({"error": "Demo simulator is available only in local demo mode or for superusers."}, status=403)
+    session = _get_active_or_latest_session(session_id)
+    if not user_owns_session(request.user, session):
+        return JsonResponse({"error": "Forbidden."}, status=403)
+    if not session.is_active:
+        return JsonResponse({"error": "Start or reopen the session before simulating check-ins."}, status=400)
+    try:
+        payload = json.loads(request.body.decode("utf-8")) if request.body else {}
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        payload = {}
+    mode = str(payload.get("mode", "clean")).strip().lower()
+    marked_rolls = set(session.records.values_list("student_id", flat=True))
+    next_student = session.course.eligible_students().exclude(s_roll__in=marked_rolls).first()
+    if not next_student:
+        return JsonResponse({"error": "All students in this section are already marked."}, status=400)
+
+    is_proxy = mode == "proxy"
+    existing_ref = session.records.first() if is_proxy else None
+    ref_roll = existing_ref.student_id if existing_ref else "SG23CSE001"
+    rec = AttendanceRecord.objects.create(
+        session=session,
+        student=next_student,
+        method=AttendanceRecord.METHOD_QR,
+        status=AttendanceRecord.STATUS_PENDING if is_proxy else AttendanceRecord.STATUS_PRESENT,
+        marked_by="demo-sim",
+        ip_address="10.10.4.250" if is_proxy else f"10.10.4.{(len(marked_rolls) % 200) + 10}",
+        device_hash=existing_ref.device_hash if (is_proxy and existing_ref) else f"sim-dev-{next_student.s_roll.lower()}",
+        cookie_hash=existing_ref.cookie_hash if (is_proxy and existing_ref) else f"sim-ck-{next_student.s_roll.lower()}",
+        is_flagged=is_proxy,
+        flag_reason=f"Simulated shared device also used by {ref_roll}" if is_proxy else "",
+    )
+    log_audit(request, f"demo.simulate_{mode}", f"{session.course.code}:{next_student.s_roll}", "Live demo simulation")
+    return JsonResponse({
+        "ok": True,
+        "simulated_roll": next_student.s_roll,
+        "simulated_name": next_student.full_name,
+        "mode": mode,
+        "state": serialize_session_state(request, session),
+    })
+
+
+@api_staff_required
+@require_POST
 def api_toggle_student(request, session_id):
     session = _get_active_or_latest_session(session_id)
     if not user_owns_session(request.user, session):
@@ -921,11 +1225,30 @@ def api_toggle_student(request, session_id):
 @staff_required
 def leaves_view(request):
     notice = ""
+    error = ""
     if request.method == "POST":
         leave_id = request.POST.get("leave_id")
         decision = request.POST.get("decision")
         review_note = request.POST.get("review_note", "").strip()[:240]
-        lr = get_object_or_404(LeaveRequest.objects.select_related("student", "session"), id=leave_id)
+        lr = get_object_or_404(
+            LeaveRequest.objects.select_related("student", "session", "session__course"),
+            id=leave_id,
+        )
+        # Ownership check for non-superusers
+        if not request.user.is_superuser:
+            allowed = (
+                user_owns_session(request.user, lr.session)
+                if lr.session
+                else Course.objects.filter(
+                    faculty=request.user,
+                    branch=lr.student.s_branch,
+                    year=lr.student.s_year,
+                    section=lr.student.s_section,
+                ).exists()
+            )
+            if not allowed:
+                return custom_403(request, None)
+
         if decision in (LeaveRequest.STATUS_APPROVED, LeaveRequest.STATUS_REJECTED):
             lr.status = decision
             lr.reviewed_by = request.user.username
@@ -947,7 +1270,19 @@ def leaves_view(request):
             notice = f"Marked {lr.student.s_roll} request as {decision}."
 
     status_filter = request.GET.get("status", "")
-    qs = LeaveRequest.objects.select_related("student", "student__s_branch", "session", "session__course").all()
+    base_qs = LeaveRequest.objects.select_related("student", "student__s_branch", "session", "session__course").all()
+    if not request.user.is_superuser:
+        owned_courses = Course.objects.filter(faculty=request.user)
+        q_filter = Q(session__course__in=owned_courses)
+        for c in owned_courses:
+            q_filter |= Q(
+                session__isnull=True,
+                student__s_branch_id=c.branch_id,
+                student__s_year_id=c.year_id,
+                student__s_section_id=c.section_id,
+            )
+        base_qs = base_qs.filter(q_filter)
+    qs = base_qs
     if status_filter in (LeaveRequest.STATUS_PENDING, LeaveRequest.STATUS_APPROVED, LeaveRequest.STATUS_REJECTED):
         qs = qs.filter(status=status_filter)
 
@@ -957,11 +1292,12 @@ def leaves_view(request):
         {
             "active_nav": "leaves",
             "leave_rows": list(qs[:120]),
-            "pending_count": LeaveRequest.objects.filter(status=LeaveRequest.STATUS_PENDING).count(),
-            "approved_count": LeaveRequest.objects.filter(status=LeaveRequest.STATUS_APPROVED).count(),
-            "rejected_count": LeaveRequest.objects.filter(status=LeaveRequest.STATUS_REJECTED).count(),
+            "pending_count": base_qs.filter(status=LeaveRequest.STATUS_PENDING).count(),
+            "approved_count": base_qs.filter(status=LeaveRequest.STATUS_APPROVED).count(),
+            "rejected_count": base_qs.filter(status=LeaveRequest.STATUS_REJECTED).count(),
             "status_filter": status_filter,
             "notice": notice,
+            "error": error,
         },
     )
 
@@ -1046,6 +1382,9 @@ def api_command_search(request):
         {"type": "action", "title": "System Diagnostics & Security Posture", "subtitle": "Live stack, DB ping & DevOps checks", "url": reverse("system_status")},
         {"type": "action", "title": "In-Browser Camera QR Scanner", "subtitle": "Open /scan/ PWA scanner", "url": reverse("qr_scanner")},
     ]
+    if request.user.is_superuser:
+        actions.append({"type": "action", "title": "Faculty Approval Queue", "subtitle": "Approve pending faculty registrations", "url": reverse("faculty_approvals")})
+    actions.append({"type": "action", "title": "Student Portal Hub", "subtitle": "Student registration & QR guide", "url": reverse("student_portal")})
     ql = q.lower()
     for a in actions:
         if not ql or ql in a["title"].lower() or ql in a["subtitle"].lower():
@@ -1385,6 +1724,16 @@ def analytics_view(request):
         note = request.POST.get("note", "").strip()[:400]
         follow_up = request.POST.get("follow_up_date") or None
         student = Student.objects.filter(s_roll=roll).first()
+        allowed = bool(student)
+        if student and not request.user.is_superuser:
+            allowed = Course.objects.filter(
+                faculty=request.user,
+                branch=student.s_branch,
+                year=student.s_year,
+                section=student.s_section,
+            ).exists()
+        if student and not allowed:
+            return custom_403(request, None)
         if student and note:
             InterventionNote.objects.create(
                 student=student,
@@ -1397,7 +1746,11 @@ def analytics_view(request):
             notice = f"Intervention logged for {roll}."
 
     snap = _compute_analytics_snapshot(request.user)
-    interventions = list(InterventionNote.objects.select_related("student", "author")[:20])
+    interventions_qs = InterventionNote.objects.select_related("student", "author")
+    if not request.user.is_superuser:
+        owned_rolls = [x["student"].s_roll for x in snap["student_insights"]]
+        interventions_qs = interventions_qs.filter(student_id__in=owned_rolls)
+    interventions = list(interventions_qs[:20])
     return render(
         request,
         "FacultyView/analytics.html",
@@ -1421,6 +1774,14 @@ def alerts_view(request):
         roll = request.POST.get("s_roll", "").strip().upper()
         body = request.POST.get("message_body", "").strip()
         student = Student.objects.filter(s_roll=roll).first()
+        if student and not request.user.is_superuser:
+            if not Course.objects.filter(
+                faculty=request.user,
+                branch=student.s_branch,
+                year=student.s_year,
+                section=student.s_section,
+            ).exists():
+                return custom_403(request, None)
         if student and student.email and body:
             send_mail(
                 subject=f"[{settings.INSTITUTION_NAME}] Attendance Warning — {student.s_roll}",

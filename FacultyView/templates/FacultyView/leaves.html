@@ -70,7 +70,14 @@
               <td class="student-meta">
                 {% if lr.session %}{{ lr.session.course.code }} ({{ lr.session.room }}){% else %}General{% endif %}
               </td>
-              <td style="max-width:260px;">{{ lr.reason }}</td>
+              <td style="max-width:260px;">
+                {{ lr.reason }}
+                {% if lr.supporting_document %}
+                  <div style="margin-top:6px;">
+                    <a href="{% url 'serve_leave_doc' lr.id %}" target="_blank" rel="noopener" class="btn btn-outline btn-sm">View Proof</a>
+                  </div>
+                {% endif %}
+              </td>
               <td>
                 {% if lr.status == "approved" %}
                   {% include "includes/status_badge.html" with status="approved" label="Approved" %}
