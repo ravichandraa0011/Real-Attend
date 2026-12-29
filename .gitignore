@@ -25,6 +25,9 @@ DEMO_GUIDE.txt
 EXAM_CREDENTIALS_LOCAL.md
 exports/
 
+# Local UI audit screenshots
+docs/ui-audit/
+
 # OS / Editor
 .DS_Store
 Thumbs.db
