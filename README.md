@@ -469,6 +469,10 @@ Includes **35 automated security, integrity, retention, and DevOps tests** cover
 - **Native Linux / macOS:** `./start_real_attend.sh`.
 - **Windows Demo Day:** Double-click `start_real_attend.bat` to apply migrations, open `http://127.0.0.1:8080/`, and launch the server.
 - **Cloud Deployment:** Ready-to-deploy `Procfile`, `render.yaml`, `requirements.prod.txt`, `.github/workflows/ci.yml`, and `.env.example` included at the repository root.
+- **Security Middleware:** `ContentSecurityPolicyMiddleware` enforces `script-src 'self'`, `object-src 'none'`, `frame-ancestors 'none'`, `form-action 'self'`, while preserving `default-src 'none'; sandbox` on protected media responses.
+- **Pending Flag Controls:** Faculty can individually **Confirm** or **Reject** (mandatory reason logged to immutable `AuditLog`) any flagged pending check-in.
+- **Password Rotation Utility:** `python manage.py rotate_student_passwords --confirm` rotates all linked student logins to random 10-character unambiguous passwords saved strictly to gitignored `local_secrets/student_credentials.csv`.
+- **Automated Tests:** **`53/53`** passing via `python manage.py test`.
 
 ---
 
