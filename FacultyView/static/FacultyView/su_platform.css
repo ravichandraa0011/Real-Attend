@@ -3224,6 +3224,11 @@ tr.alert-warning td:first-child { box-shadow: inset 3px 0 0 #F59E0B; }
   color: var(--su-gold-text) !important;
 }
 
+/* Utility width helpers (replaces repeated inline width styles) */
+.w-full { width: 100%; }
+.svg-chart-full { width: 100%; height: auto; display: block; }
+.history-progress-track { width: 120px; margin-top: 4px; height: 5px; }
+
 /* Ensure HTML [hidden] always wins over .btn { display: inline-flex } */
 [hidden] { display: none !important; }
 

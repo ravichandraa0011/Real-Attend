@@ -133,20 +133,18 @@
         </div>
 
         <div class="panel-body qr-stage">
-          <div class="qr-ring-shell {% if not state.is_active %}is-closed{% endif %}" id="dashQrRingShell">
-            <div class="qr-viewfinder">
-              <span class="qr-viewfinder-corner tl" aria-hidden="true"></span>
-              <span class="qr-viewfinder-corner tr" aria-hidden="true"></span>
-              <span class="qr-viewfinder-corner bl" aria-hidden="true"></span>
-              <span class="qr-viewfinder-corner br" aria-hidden="true"></span>
-              <img
-                id="qrImage"
-                src="{% url 'api_session_qr' session.id %}?t={{ state.qr_token }}"
-                alt="Dynamic attendance QR code for {{ state.course_code }}"
-                width="172"
-                height="172"
-              />
-            </div>
+          <div class="qr-viewfinder" id="dashQrViewfinder">
+            <span class="qr-viewfinder-corner tl" aria-hidden="true"></span>
+            <span class="qr-viewfinder-corner tr" aria-hidden="true"></span>
+            <span class="qr-viewfinder-corner bl" aria-hidden="true"></span>
+            <span class="qr-viewfinder-corner br" aria-hidden="true"></span>
+            <img
+              id="qrImage"
+              src="{% url 'api_session_qr' session.id %}?t={{ state.qr_token }}"
+              alt="Dynamic attendance QR code for {{ state.course_code }}"
+              width="172"
+              height="172"
+            />
           </div>
 
           <div class="qr-timer-row">
@@ -187,7 +185,7 @@
             </div>
           {% endif %}
 
-          <div class="room-grid-wrap" id="dashRoomGridWrap" style="width:100%; margin-top:12px; padding-top:12px; border-top:1px solid var(--su-border);" aria-live="polite">
+          <div class="room-grid-wrap w-full" id="dashRoomGridWrap" style="margin-top:12px; padding-top:12px; border-top:1px solid var(--su-border);" aria-live="polite">
             <div class="room-grid-head">
               <strong style="font-size:12px; color:var(--su-ink);">The Room Fills Up</strong>
               <span class="mono" id="dashRoomCount" style="font-size:11.5px; font-weight:700; color:var(--su-navy);">{{ state.present_count }}/{{ state.total_eligible }}</span>
@@ -207,8 +205,8 @@
               Test Student View
             </a>
           </div>
-          <div style="width:100%; margin-top:8px;">
-            <a href="{% url 'api_session_qr' session.id %}" download="SU_{{ state.course_code }}_QR.png" class="btn btn-outline btn-sm" style="width:100%;">
+          <div class="w-full" style="margin-top:8px;">
+            <a href="{% url 'api_session_qr' session.id %}" download="SU_{{ state.course_code }}_QR.png" class="btn btn-outline btn-sm w-full">
               Download QR PNG
             </a>
           </div>

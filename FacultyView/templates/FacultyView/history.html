@@ -61,7 +61,7 @@
     <div class="panel-body">
       <div class="svg-chart-wrap chart-fade" id="svgTrendWrap">
         <div class="svg-trend-tooltip" id="trendTooltip"></div>
-        <svg id="svgTrendChart" data-threshold="{{ attendance_min_threshold }}" viewBox="0 0 880 250" style="width:100%; height:auto; display:block;" role="group" aria-label="Attendance trend chart"></svg>
+        <svg id="svgTrendChart" data-threshold="{{ attendance_min_threshold }}" viewBox="0 0 880 250" class="svg-chart-full" role="group" aria-label="Attendance trend chart"></svg>
       </div>
       <div class="chart-wrap chart-fade" id="barTrendWrap" style="display:none; opacity:0;">
         <div class="bar-chart" id="trendChart"></div>
@@ -104,7 +104,7 @@
               </td>
               <td>
                 <div style="font-weight:700;" class="tabular">{{ row.present }}/{{ row.eligible }} ({{ row.percentage }}%)</div>
-                <div class="progress-track" style="width:120px; margin-top:4px; height:5px;">
+                <div class="progress-track history-progress-track">
                   <div class="progress-fill {% if row.percentage < 60 %}danger{% elif row.percentage < 75 %}warning{% endif %}" data-width="{{ row.bar_width }}"></div>
                 </div>
               </td>
