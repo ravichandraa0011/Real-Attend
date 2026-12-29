@@ -50,6 +50,7 @@ _DEV_SECRET_FALLBACK = "su-attendance-dev-key-change-in-production-9f8a7c6b5d4e3
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", _DEV_SECRET_FALLBACK)
 
 DEBUG = os.environ.get("DJANGO_DEBUG", "False").lower() in ("1", "true", "yes")
+DEMO_MODE = os.environ.get("DEMO_MODE", "False").lower() in ("1", "true", "yes")
 
 if not DEBUG and SECRET_KEY == _DEV_SECRET_FALLBACK:
     raise ImproperlyConfigured(

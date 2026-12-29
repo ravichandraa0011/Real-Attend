@@ -93,9 +93,9 @@
         </form>
         <div class="alt">New student? <a href="{% url 'student_register' %}">Register with photo &rarr;</a></div>
         <div class="alt" style="margin-top:8px;"><a href="{% url 'student_portal' %}">Student Hub</a> &bull; <a href="{% url 'qr_scanner' %}">Scan QR</a> &bull; <a href="{% url 'login' %}">Faculty Login</a></div>
-        {% if debug_mode %}
+        {% if demo_mode %}
           <div style="margin-top:14px; padding:10px 12px; border-radius:10px; background:var(--subtle); border:1px solid var(--border); font-size:11.5px; color:var(--muted); line-height:1.5;">
-            <strong>Demo Student Login:</strong> <code style="color:var(--ink);">SG23CSE001</code> / <code style="color:var(--ink);">SU@CSE001!</code> (all 180 in <code>EXAM_CREDENTIALS_LOCAL.md</code>).
+            <strong>Local Demo Mode Active:</strong> Run <code>python manage.py create_demo_accounts</code> and open gitignored <code>local_secrets/</code> for student credentials.
           </div>
         {% endif %}
       </div>

@@ -122,10 +122,10 @@
         </a>
       </section>
 
-      {% if debug_mode %}
+      {% if demo_mode %}
         <div class="portal-demo-note">
           <strong>Local Demo Mode:</strong> {{ total_students }} active students (<span class="mono">SG23CSE001</span>–<span class="mono">SG23CSE180</span>).
-          Password format: <span class="mono">SU@CSE&lt;roll&gt;!</span> (full list in <span class="mono">EXAM_CREDENTIALS_LOCAL.md</span>).
+          Run <span class="mono">create_demo_accounts</span> and check gitignored <span class="mono">local_secrets/</span> for login credentials.
           New faculty? <a href="{% url 'faculty_register' %}">Request Faculty Access &rarr;</a>
         </div>
       {% endif %}

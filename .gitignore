@@ -19,6 +19,8 @@ media/
 .env
 .env.*
 !.env.example
+local_secrets/
+DEMO_GUIDE.txt
 EXAM_CREDENTIALS_LOCAL.md
 exports/
 

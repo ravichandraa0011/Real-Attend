@@ -110,7 +110,7 @@ def login_view(request):
     return render(
         request,
         "FacultyView/login.html",
-        {"error": error, "next": next_url, "debug_mode": settings.DEBUG},
+        {"error": error, "next": next_url, "demo_mode": bool(getattr(settings, "DEMO_MODE", False))},
     )
 
 

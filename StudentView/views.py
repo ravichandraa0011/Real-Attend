@@ -86,7 +86,7 @@ def student_portal_view(request):
         {
             "student": student,
             "active_sessions": active_sessions,
-            "debug_mode": settings.DEBUG,
+            "demo_mode": bool(getattr(settings, "DEMO_MODE", False)),
             "total_students": Student.objects.filter(is_active=True).count(),
         },
     )
@@ -550,7 +550,7 @@ def student_login_view(request):
     return render(
         request,
         "StudentView/student_login.html",
-        {"error": error, "next": next_url, "debug_mode": settings.DEBUG},
+        {"error": error, "next": next_url, "demo_mode": bool(getattr(settings, "DEMO_MODE", False))},
     )
 
 

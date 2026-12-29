@@ -1,7 +1,7 @@
 @echo off
 setlocal
 cd /d "%~dp0"
-title Sharnbasva University - Real-Attend Server (Exam Edition)
+title Sharnbasva University - Real-Attend Server (Local Mode)
 echo ================================================================
 echo   Sharnbasva University - Real-Attend Smart QR Attendance
 echo ================================================================
@@ -17,6 +17,7 @@ if errorlevel 1 (
 )
 
 set DJANGO_DEBUG=True
+set DEMO_MODE=False
 set DJANGO_SESSION_COOKIE_SECURE=False
 set DJANGO_CSRF_COOKIE_SECURE=False
 set DJANGO_USE_LOCMEM_CACHE=False
@@ -25,20 +26,14 @@ echo Preparing database and shared cache table...
 %PYTHON_EXE% manage.py createcachetable >nul 2>&1
 %PYTHON_EXE% manage.py migrate --noinput
 
-echo Ensuring 3 fixed faculty accounts + 180 student logins...
-%PYTHON_EXE% manage.py seed_university --demo-fixed
+echo Ensuring local demo roster and faculty accounts...
+%PYTHON_EXE% manage.py create_demo_accounts
 
 echo.
 echo ================================================================
-echo   FIXED FACULTY LOGINS (work identically on every computer):
-echo     HoD / Admin :  hod.cse          /  SU@Hod2026!
-echo     Faculty 1   :  prof.rajeshwari  /  SU@Prof2026!
-echo     Faculty 2   :  prof.kavitha     /  SU@Prof2026!
-echo.
-echo   STUDENT PORTAL (SG23CSE001 - SG23CSE180):
-echo     URL         :  http://127.0.0.1:8080/student/
-echo     Pattern     :  SU@CSE001! ... SU@CSE180!
-echo     Full list   :  EXAM_CREDENTIALS_LOCAL.md (auto-generated)
+echo   Local server starting on http://127.0.0.1:8080/
+echo   Faculty & student credentials are stored ONLY in local_secrets\
+echo   (never committed to git).
 echo ================================================================
 echo.
 
