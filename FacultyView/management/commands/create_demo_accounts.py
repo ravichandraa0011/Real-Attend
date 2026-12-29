@@ -9,7 +9,15 @@ from django.utils import timezone
 
 from FacultyView.models import Course, Student
 
-# Exactly 3 non-superuser faculty accounts (is_staff=True, is_superuser=False)
+# Unambiguous readable alphabet (excludes 0/O/1/l/I)
+PASSWORD_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789"
+
+
+def generate_readable_password(length: int = 10) -> str:
+    return "".join(secrets.choice(PASSWORD_ALPHABET) for _ in range(length))
+
+
+# Exactly 3 faculty accounts (non-superuser by default ONLY on creation; existing flags preserved)
 DEMO_FACULTY_SPECS = [
     (
         "hod.cse",
@@ -40,9 +48,9 @@ DEMO_FACULTY_SPECS = [
 
 class Command(BaseCommand):
     help = (
-        "Provision exactly 3 non-superuser faculty accounts (is_staff=True, is_superuser=False) "
-        "and linked student logins. Passwords come from env vars or random generation written ONLY to "
-        "gitignored local_secrets/DEMO_CREDENTIALS.md."
+        "Provision 3 faculty accounts (non-superuser on initial create; existing users never lose "
+        "is_superuser or is_staff) and linked student logins. Passwords come from env vars or random "
+        "generation written ONLY to gitignored local_secrets/DEMO_CREDENTIALS.md."
     )
 
     def add_arguments(self, parser):
@@ -70,7 +78,6 @@ class Command(BaseCommand):
 
         User = get_user_model()
         faculty_rows = []
-        faculty_users = {}
 
         for username, env_key, email, fname, lname, course_codes in DEMO_FACULTY_SPECS:
             env_pw = os.environ.get(env_key, "").strip()
@@ -89,14 +96,12 @@ class Command(BaseCommand):
             if env_pw:
                 password = env_pw
             elif created or reset_pw:
-                password = secrets.token_urlsafe(12)
+                password = generate_readable_password(12)
 
+            # Never overwrite is_staff / is_superuser on existing users
             user.email = email
             user.first_name = fname
             user.last_name = lname
-            user.is_staff = True
-            user.is_superuser = False  # Enforce least privilege: all 3 faculty are non-superusers
-            user.is_active = True
             if password:
                 user.set_password(password)
             user.save()
@@ -106,7 +111,6 @@ class Command(BaseCommand):
                     faculty=user, faculty_name=f"{fname} {lname}"
                 )
 
-            faculty_users[username] = user
             faculty_rows.append((username, password or "(unchanged — use --reset-passwords)", f"{fname} {lname}", email, ", ".join(course_codes)))
 
         student_rows = []
@@ -116,12 +120,11 @@ class Command(BaseCommand):
                 roll = student.s_roll
                 stu_pw = f"{prefix}{roll[-3:]}!" if prefix else ""
                 u = student.user
-                created = False
                 if u is None:
                     u = User.objects.filter(username=roll).first()
                 if u is None:
                     if not stu_pw:
-                        stu_pw = secrets.token_urlsafe(9)
+                        stu_pw = generate_readable_password(10)
                     u = User.objects.create_user(
                         username=roll,
                         email=student.email or f"{roll.lower()}@sharnbasvauniversity.edu.in",
@@ -132,16 +135,11 @@ class Command(BaseCommand):
                         is_superuser=False,
                         is_active=True,
                     )
-                    created = True
                 else:
                     changed = False
-                    if u.is_staff or u.is_superuser:
-                        u.is_staff = False
-                        u.is_superuser = False
-                        changed = True
                     if reset_pw or (prefix and stu_pw):
                         if not stu_pw:
-                            stu_pw = secrets.token_urlsafe(9)
+                            stu_pw = generate_readable_password(10)
                         u.set_password(stu_pw)
                         changed = True
                     if changed:
@@ -151,7 +149,6 @@ class Command(BaseCommand):
                     student.save(update_fields=["user"])
                 student_rows.append((roll, student.full_name, stu_pw or "(unchanged)"))
 
-        # Write credentials strictly to gitignored local_secrets/
         secrets_dir = Path(settings.BASE_DIR) / "local_secrets"
         secrets_dir.mkdir(parents=True, exist_ok=True)
         out_path = secrets_dir / "DEMO_CREDENTIALS.md"
@@ -162,7 +159,7 @@ class Command(BaseCommand):
                 "> **GITIGNORED — NEVER COMMIT THIS FILE.**",
                 f"> Generated: `{timezone.localtime():%d %b %Y, %H:%M IST}`",
                 "",
-                "## Faculty Accounts (all `is_staff=True`, `is_superuser=False`)",
+                "## Faculty Accounts",
                 "",
                 "| Username | Password | Name | Email | Owned Courses |",
                 "| :--- | :--- | :--- | :--- | :--- |",
@@ -184,6 +181,6 @@ class Command(BaseCommand):
 
         self.stdout.write(
             self.style.SUCCESS(
-                f"Provisioned {len(faculty_rows)} non-superuser faculty accounts and {len(student_rows)} student links."
+                f"Provisioned {len(faculty_rows)} faculty accounts and {len(student_rows)} student links."
             )
         )

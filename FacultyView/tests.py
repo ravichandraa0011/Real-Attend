@@ -915,10 +915,40 @@ class HardenedAttendancePlatformTests(TestCase):
         for uname in names:
             u = User.objects.get(username=uname)
             self.assertTrue(u.is_staff)
-            self.assertFalse(u.is_superuser, f"{uname} must NOT be superuser")
+            self.assertFalse(u.is_superuser, f"{uname} must NOT be superuser on initial create")
             self.client.force_login(u)
             self.assertEqual(self.client.get(reverse("faculty_view"), HTTP_HOST="127.0.0.1:8080").status_code, 200)
             self.assertEqual(self.client.get(reverse("api_backup_json"), HTTP_HOST="127.0.0.1:8080").status_code, 403)
+
+    def test_create_demo_accounts_preserves_existing_superuser_flag(self):
+        import os
+        from django.core.management import call_command
+        from django.test import override_settings
+
+        User = get_user_model()
+        hod = User.objects.create_user(
+            username="hod.cse", password="TestOnly-Initial-1!", is_staff=True, is_superuser=True
+        )
+        env_patch = {
+            "DEMO_HOD_PASSWORD": "TestOnly-Hod-Password-1!",
+            "DEMO_PROF1_PASSWORD": "TestOnly-Prof1-Password-1!",
+            "DEMO_PROF2_PASSWORD": "TestOnly-Prof2-Password-1!",
+        }
+        old = {k: os.environ.get(k) for k in env_patch}
+        os.environ.update(env_patch)
+        try:
+            with override_settings(DEBUG=False):
+                call_command("create_demo_accounts", "--skip-students")
+                call_command("create_demo_accounts", "--skip-students")
+        finally:
+            for k, v in old.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
+        hod.refresh_from_db()
+        self.assertTrue(hod.is_superuser)
+        self.assertTrue(hod.is_staff)
 
     def test_demo_mode_false_hides_demo_card(self):
         from django.test import override_settings
