@@ -10,7 +10,7 @@
 [![Django](https://img.shields.io/badge/Django-5.2%20LTS-134074?style=flat-square&logo=django&logoColor=white)](https://www.djangoproject.com/)
 [![Docker](https://img.shields.io/badge/Linux%20Stack-Docker%20%7C%20Nginx%20%7C%20Postgres%20%7C%20Redis-0B2545?style=flat-square&logo=docker&logoColor=2496ED)](#linux--docker-compose-production-stack)
 [![Security](https://img.shields.io/badge/Security-RBAC%20%7C%20HMAC%20QR%20%7C%20Anti--Proxy-0D7A5F?style=flat-square)](#security--anti-proxy-hardening)
-[![Tests](https://img.shields.io/badge/Tests-35%2F35%20Passing-0D7A5F?style=flat-square)](#running-tests)
+[![Tests](https://img.shields.io/badge/Tests-64%2F64%20Passing-0D7A5F?style=flat-square)](#running-tests)
 [![Institution](https://img.shields.io/badge/Institution-Sharnbasva%20University-C8962E?style=flat-square)](#)
 
 [Overview](#how-it-works) &bull;
@@ -77,6 +77,45 @@ Traditional paper registers and static QR attendance apps break down in real cla
 ![Retention Analytics Heatmap (Dark Mode)](docs/screenshots/11-analytics-dark-mode.png)
 ![System Diagnostics & Linux Production Posture](docs/screenshots/13-system-diagnostics.png)
 
+### 9. v5 Production UI &amp; Verified Mobile Flows
+> Verified via automated Playwright + `axe-core` QA across `375px`, `768px`, and `1440px` viewports in light and dark themes (`0` horizontal overflows, `0` critical/`0` serious accessibility violations). All captures redact credentials, raw QR tokens, PINs, and LAN IPs.
+
+#### Grouped Faculty Console — Light &amp; Dark Mode
+<table>
+  <tr>
+    <th align="center">Live Console (Light — 1440px)</th>
+    <th align="center">Live Console (Dark — 1440px)</th>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/15-live-console-light.png" alt="Live Console Light Mode" /></td>
+    <td><img src="docs/screenshots/16-live-console-dark.png" alt="Live Console Dark Mode" /></td>
+  </tr>
+</table>
+
+#### Audience-Safe Projector Mode, History &amp; Leave/OD Approvals
+![Projector Mode (Dark — short /scan/ address, zero tokens/LAN IPs/hints)](docs/screenshots/18-projector-v5-dark.png)
+![Attendance History & Trends (No-roster exclusion + row overflow menus)](docs/screenshots/19-history-v5-light.png)
+![Leave & OD Approvals (Required reject reason + AuditLog)](docs/screenshots/20-leave-approvals-v5.png)
+
+#### Student Portal Hub
+![Student Portal Hub](docs/screenshots/21-student-portal-v5.png)
+
+#### Mobile-First Faculty &amp; Student Experience (`375px`)
+<table>
+  <tr>
+    <th align="center">Faculty Bottom Bar</th>
+    <th align="center">My Attendance (Light)</th>
+    <th align="center">My Attendance (Dark)</th>
+    <th align="center">Masked Receipt</th>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/17-live-console-mobile.png" alt="Mobile Faculty Console" width="210" /></td>
+    <td align="center"><img src="docs/screenshots/22-my-attendance-mobile-light.png" alt="Student My Attendance Light" width="210" /></td>
+    <td align="center"><img src="docs/screenshots/23-my-attendance-mobile-dark.png" alt="Student My Attendance Dark" width="210" /></td>
+    <td align="center"><img src="docs/screenshots/24-receipt-masked-mobile.png" alt="Masked Verification Receipt" width="210" /></td>
+  </tr>
+</table>
+
 ---
 
 ## System Design Diagrams
@@ -97,7 +136,7 @@ flowchart TB
         RL["PIN Brute-Force Limiter<br/>(5 attempts -> 60s IP lockout)"]
     end
 
-    subgraph App["Application Layer (Django 4.2+)"]
+    subgraph App["Application Layer (Django 5.2 LTS)"]
         FV["FacultyView<br/>Sessions • Analytics • Reports • CSV Import/Export"]
         SV["StudentView<br/>Token Check-In • Anti-Proxy • UUID Receipts • Lookup"]
         QR["QR & Network Engine<br/>Dynamic PNG Generator • LAN IP & Port Resolver"]
