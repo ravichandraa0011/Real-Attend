@@ -1056,12 +1056,21 @@ class HardenedAttendancePlatformTests(TestCase):
                 self.assertTrue(u1.check_password(new_pw))
 
     def test_csp_header_present_with_strict_script_src(self):
+        from django.test import override_settings
+
+        # Default: Report-Only header with strict script-src & style-src
         r = self.client.get(reverse("login"))
         self.assertEqual(r.status_code, 200)
-        csp = r.headers.get("Content-Security-Policy", "")
-        self.assertIn("script-src 'self'", csp)
-        self.assertNotIn("script-src 'self' 'unsafe-inline'", csp)
-        self.assertIn("frame-ancestors 'none'", csp)
+        csp_ro = r.headers.get("Content-Security-Policy-Report-Only", "")
+        self.assertIn("script-src 'self'", csp_ro)
+        self.assertIn("style-src 'self'", csp_ro)
+        self.assertNotIn("'unsafe-inline'", csp_ro)
+        self.assertIn("frame-ancestors 'none'", csp_ro)
+
+        # Toggle: enforcing mode when CSP_REPORT_ONLY=False
+        with override_settings(CSP_REPORT_ONLY=False):
+            r_enf = self.client.get(reverse("login"))
+            self.assertIn("script-src 'self'", r_enf.headers.get("Content-Security-Policy", ""))
 
     def test_pending_flag_reject_requires_reason_and_audits(self):
         from FacultyView.models import AuditLog
