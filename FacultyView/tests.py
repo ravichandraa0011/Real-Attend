@@ -872,7 +872,15 @@ class HardenedAttendancePlatformTests(TestCase):
         from django.core.management.base import CommandError
         from django.test import override_settings
 
+        # Refuses without --demo even in DEBUG=True
+        with override_settings(DEBUG=True):
+            with self.assertRaises(CommandError):
+                call_command("seed_university")
+
+        # Refuses with --demo when DEBUG=False
         with override_settings(DEBUG=False):
+            with self.assertRaises(CommandError):
+                call_command("seed_university", "--demo")
             with self.assertRaises(CommandError):
                 call_command("seed_university", "--demo-fixed")
 

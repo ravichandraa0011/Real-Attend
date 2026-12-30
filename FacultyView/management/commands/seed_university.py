@@ -48,6 +48,11 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument(
+            "--demo",
+            action="store_true",
+            help="Required safety flag confirming demo data seeding (allowed only when DJANGO_DEBUG=True).",
+        )
+        parser.add_argument(
             "--reset",
             action="store_true",
             help="Remove existing students, sessions, and records before seeding fresh SG23CSE001–SG23CSE180 data.",
@@ -59,6 +64,10 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args, **options):
+        if not options["demo"]:
+            raise CommandError("Refusing to run seed_university without --demo flag.")
+        if not settings.DEBUG:
+            raise CommandError("Refusing to run seed_university when DJANGO_DEBUG is False.")
         if options["reset"]:
             AttendanceRecord.objects.all().delete()
             AttendanceSession.objects.all().delete()
