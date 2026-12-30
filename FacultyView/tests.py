@@ -828,6 +828,9 @@ class HardenedAttendancePlatformTests(TestCase):
         self.faculty.save(update_fields=["is_superuser"])
         self.client.force_login(self.faculty)
         with override_settings(DEMO_MODE=False, DEBUG=True):
+            r_dash = self.client.get(reverse("faculty_view"))
+            self.assertEqual(r_dash.status_code, 200)
+            self.assertNotContains(r_dash, "data-simulate=")
             r_blocked = self.client.post(
                 reverse("api_simulate_checkin", args=[self.session.id]),
                 data='{"mode":"proxy"}',
