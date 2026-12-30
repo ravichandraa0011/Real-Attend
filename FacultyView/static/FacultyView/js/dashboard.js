@@ -186,13 +186,16 @@
     }).join("");
 
     tbody.querySelectorAll("[data-toggle-roll]").forEach((btn) => {
-      btn.addEventListener("click", () => toggleStudent(btn.dataset.toggleRoll, btn));
+      btn.addEventListener("click", () => {
+        const isPresent = btn.classList.contains("is-present");
+        setStudentStatus(btn.dataset.toggleRoll, isPresent ? "absent" : "present", isPresent ? "Manual removal via console" : "Marked present in class");
+      });
     });
     tbody.querySelectorAll("[data-late-roll]").forEach((btn) => {
-      btn.addEventListener("click", () => setStudentStatus(btn.dataset.lateRoll, "late"));
+      btn.addEventListener("click", () => setStudentStatus(btn.dataset.lateRoll, "late", "Arrived late to class"));
     });
     tbody.querySelectorAll("[data-confirm-roll]").forEach((btn) => {
-      btn.addEventListener("click", () => setStudentStatus(btn.dataset.confirmRoll, "confirm"));
+      btn.addEventListener("click", () => setStudentStatus(btn.dataset.confirmRoll, "confirm", "Verified student in classroom"));
     });
     tbody.querySelectorAll("[data-reject-roll]").forEach((btn) => {
       btn.addEventListener("click", () => openRejectFlagModal(btn.dataset.rejectRoll));
@@ -464,7 +467,7 @@
           await fetch(`/api/sessions/${state.session_id}/toggle/`, {
             method: "POST",
             headers: { "Content-Type": "application/json", "X-CSRFToken": window.SU.getCookie("csrftoken") },
-            body: JSON.stringify({ roll: item.roll, status: item.present ? (item.status || "present") : "absent" }),
+            body: JSON.stringify({ roll: item.roll, status: item.present ? (item.status || "present") : "absent", reason: "Undo bulk action" }),
           });
         }
         await pollState();

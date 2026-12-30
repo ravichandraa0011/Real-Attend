@@ -259,7 +259,7 @@ class HardenedAttendancePlatformTests(TestCase):
         url = reverse("api_toggle_student", args=[self.session.id])
         resp = self.client.post(
             url,
-            data=json.dumps({"roll": self.s1.s_roll, "status": "late"}),
+            data=json.dumps({"roll": self.s1.s_roll, "status": "late", "reason": "Late entry"}),
             content_type="application/json",
         )
         self.assertEqual(resp.status_code, 200)
@@ -388,7 +388,7 @@ class HardenedAttendancePlatformTests(TestCase):
         self.client.force_login(self.faculty)
         self.client.post(
             reverse("api_toggle_student", args=[self.session.id]),
-            data=json.dumps({"roll": self.s2.s_roll, "status": "confirm"}),
+            data=json.dumps({"roll": self.s2.s_roll, "status": "confirm", "reason": "Verified in person"}),
             content_type="application/json",
         )
         self.assertEqual(self.session.present_count, 2)
@@ -997,6 +997,15 @@ class HardenedAttendancePlatformTests(TestCase):
         from FacultyView.models import AuditLog
 
         self.client.force_login(self.faculty)
+        # Missing reason must be rejected (400) with zero DB change
+        r_no_reason = self.client.post(
+            reverse("api_toggle_student", args=[self.session.id]),
+            data=json.dumps({"roll": self.s1.s_roll, "status": "present"}),
+            content_type="application/json",
+        )
+        self.assertEqual(r_no_reason.status_code, 400)
+        self.assertEqual(AttendanceRecord.objects.filter(session=self.session, student=self.s1).count(), 0)
+
         r = self.client.post(
             reverse("api_toggle_student", args=[self.session.id]),
             data=json.dumps({"roll": self.s1.s_roll, "status": "present", "reason": "Verified ID card in class"}),

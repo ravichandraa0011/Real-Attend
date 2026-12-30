@@ -1198,6 +1198,8 @@ def api_toggle_student(request, session_id):
     roll = str(payload.get("roll", "")).strip().upper()
     desired = str(payload.get("status", "")).strip().lower()
     reason = str(payload.get("reason", "")).strip()[:160]
+    if not reason:
+        return JsonResponse({"error": "A reason is required for every manual attendance edit or flag decision."}, status=400)
     student = session.course.eligible_students().filter(s_roll=roll).first()
     if not student:
         return JsonResponse({"error": "Student does not belong to this course cohort."}, status=400)
