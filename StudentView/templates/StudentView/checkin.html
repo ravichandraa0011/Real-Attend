@@ -391,6 +391,10 @@
       }
       .submit-btn:active { transform: scale(0.97); }
       .submit-btn:hover { background: #1B4F8F; }
+      .st-row-main { display: flex; align-items: center; gap: 11px; min-width: 0; }
+      .st-row-copy { min-width: 0; }
+      .selfie-gap { margin-top: 14px; }
+      .selfie-consent-note { margin: 6px 0 0; text-align: center; }
       @media (prefers-reduced-motion: reduce) {
         .course-card { animation: none; }
       }
@@ -451,10 +455,10 @@
         <div class="student-scroll" id="studentList">
           {% for st in students %}
             <label class="st-option {% if st.s_roll in marked_rolls %}already{% endif %}" data-search="{{ st.s_roll|lower }} {{ st.full_name|lower }}" data-name="{{ st.full_name }}" data-roll="{{ st.s_roll }}">
-              <div style="display:flex; align-items:center; gap:11px; min-width:0;">
+              <div class="st-row-main">
                 <input type="radio" name="student_roll" value="{{ st.s_roll }}" {% if selected_roll == st.s_roll %}checked{% endif %} required />
                 <span class="st-avatar" aria-hidden="true">{{ st.s_fname|slice:":1" }}{{ st.s_lname|slice:":1" }}</span>
-                <div style="min-width:0;">
+                <div class="st-row-copy">
                   <div class="st-name">{{ st.full_name }}</div>
                   <div class="st-roll">{{ st.s_roll }}</div>
                 </div>
@@ -487,7 +491,7 @@
         {% endif %}
 
         {% if session.require_selfie %}
-          <div class="selfie-box" data-selfie-widget data-required="true" style="margin-top:14px;">
+          <div class="selfie-box selfie-gap" data-selfie-widget data-required="true">
             <div class="selfie-head">
               <strong>3. Quick Live Verification Photo (Required)</strong>
               <span class="student-meta">Stored privately for your faculty member only.</span>
@@ -510,7 +514,7 @@
               </label>
             </div>
             <div class="selfie-status" data-selfie-status role="status" aria-live="polite"></div>
-            <p class="student-meta" style="margin:6px 0 0; text-align:center;">
+            <p class="student-meta selfie-consent-note">
               By submitting a photo, you acknowledge our <a href="{% url 'privacy_notice' %}" target="_blank" rel="noopener">Privacy &amp; Retention Notice</a>.
             </p>
           </div>
