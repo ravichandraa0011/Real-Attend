@@ -37,16 +37,16 @@
                 <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M20 6L9 17l-5-5"/></svg>
               </div>
               <h1 class="auth-heading">Application Submitted</h1>
-              <p class="student-meta" style="margin-top:8px; max-width:44ch; margin-inline:auto;">
+              <p class="student-meta mt-2 max-w-44ch mx-auto">
                 Your faculty request has been queued for <strong>HoD / Admin approval</strong>. Once approved in <span class="mono">/approvals/</span>, you can sign in to launch attendance sessions.
               </p>
-              <div class="portal-cta-row" style="justify-content:center; margin-top:20px;">
+              <div class="portal-cta-row justify-center mt-5">
                 <a href="{% url 'login' %}" class="btn btn-primary">Return to Faculty Login</a>
               </div>
             </div>
           {% else %}
             <h1 class="auth-heading">Request Faculty Account</h1>
-            <p class="student-meta" style="margin:4px 0 18px;">New faculty registrations stay pending until approved by the HoD (<span class="mono">hod.cse</span>) to prevent unauthorized access.</p>
+            <p class="student-meta mt-1 mb-18">New faculty registrations stay pending until approved by the HoD (<span class="mono">hod.cse</span>) to prevent unauthorized access.</p>
             {% if error %}
               <div class="alert alert-error" role="alert">{{ error }}</div>
             {% endif %}
