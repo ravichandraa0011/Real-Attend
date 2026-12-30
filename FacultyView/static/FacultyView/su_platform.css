@@ -4090,6 +4090,27 @@ tr.alert-warning td:first-child { box-shadow: inset 3px 0 0 #F59E0B; }
 .w-auto { width: auto; }
 .min-w-160 { min-width: 160px; }
 .max-w-260 { max-width: 260px; }
+.max-w-460 { max-width: 460px; }
+.max-w-44ch { max-width: 44ch; }
+.mx-auto { margin-inline: auto; }
+.min-w-0 { min-width: 0; }
 .m-3 { margin: 12px; }
+.mt-5px { margin-top: 5px; }
+.mb-18 { margin-bottom: 18px; }
+.nowrap { white-space: nowrap; }
+.uppercase { text-transform: uppercase; }
+.leading-normal { line-height: 1.5; }
+.border-gold { border-color: var(--su-gold); }
+.text-ink-2 { color: var(--su-ink-secondary); }
+.alert-msg-preview {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--su-surface-subtle);
+  border: 1px solid var(--su-border);
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--su-ink-secondary);
+}
 .overflow-x-auto { overflow-x: auto; }
 
