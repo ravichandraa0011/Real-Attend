@@ -299,10 +299,11 @@
         background: var(--su-surface-alt);
         color: var(--su-ink);
         font-family: "JetBrains Mono", monospace;
-        font-size: 26px;
+        font-size: 28px;
         font-weight: 800;
         letter-spacing: 0.45em;
         text-align: center;
+        min-height: 58px;
       }
       .pin-input:focus-visible { outline: none; border-color: var(--su-gold); box-shadow: 0 0 0 3px rgba(200, 150, 46, 0.28); }
       .geo-pill {
@@ -533,7 +534,7 @@
 
         <div class="sticky-cta">
           <div class="sticky-cta-inner">
-            <div class="selected-hint" id="selectedHint">Tap your USN above to continue</div>
+            <div class="selected-hint" id="selectedHint">{{ ui_strings.checkin_step_confirm }} — tap your USN above</div>
             <button type="submit" class="submit-btn" id="checkinSubmitBtn" {% if lockout_seconds %}disabled{% endif %}>
               {% if lockout_seconds %}Locked ({{ lockout_seconds }}s){% else %}Confirm My Attendance{% endif %}
             </button>

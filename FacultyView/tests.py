@@ -1380,3 +1380,46 @@ class HardenedAttendancePlatformTests(TestCase):
         self.assertNotIn("10.10.10.20", body)
         self.assertNotIn("Fullscreen &nbsp;", body)
         self.assertContains(r, "/scan/")
+
+    def test_phase4_student_flows_masked_receipt_plain_sentences_and_ui_strings(self):
+        from FacultyView.ui_strings import UI_STRINGS
+
+        required_keys = (
+            "pin_locked",
+            "pin_wrong_remaining",
+            "pin_wrong_locked",
+            "roll_missing",
+            "not_enrolled",
+            "device_already_used",
+            "gps_low_accuracy",
+            "gps_outside_room",
+            "gps_required",
+            "qr_expired_message",
+        )
+        banned_jargon = ("anti-proxy", "device hash", "hmac", "grace window")
+        for k in required_keys:
+            self.assertIn(k, UI_STRINGS)
+            low = UI_STRINGS[k].lower()
+            for term in banned_jargon:
+                self.assertNotIn(term, low, f"Jargon '{term}' found in UI_STRINGS['{k}']")
+
+        rec = AttendanceRecord.objects.create(
+            session=self.session,
+            student=self.s1,
+            status=AttendanceRecord.STATUS_PRESENT,
+        )
+        r_rcpt = self.client.get(reverse("student_receipt", args=[rec.receipt_code]))
+        self.assertEqual(r_rcpt.status_code, 200)
+        body = r_rcpt.content.decode("utf-8")
+        self.assertIn(f"{self.s1.s_roll[:-2]}\u2022\u2022", body)
+        self.assertNotIn(self.s1.s_roll, body)
+
+        User = get_user_model()
+        su = self.s1.user or User.objects.create_user(username=self.s1.s_roll, password="TestOnly-Student-1!")
+        if not self.s1.user:
+            self.s1.user = su
+            self.s1.save(update_fields=["user"])
+        self.client.force_login(su)
+        r_my = self.client.get(reverse("my_attendance"))
+        self.assertEqual(r_my.status_code, 200)
+        self.assertContains(r_my, "You are on track")

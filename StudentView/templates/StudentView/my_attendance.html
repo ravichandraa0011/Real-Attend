@@ -432,6 +432,7 @@
                   <div>
                     <div class="course-name">{{ row.course.code }} — {{ row.course.name }}</div>
                     <div class="course-meta">{{ row.attended }} / {{ row.held }} classes attended</div>
+                    <div class="course-meta" style="margin-top:4px; font-weight:600; color:var(--ink-2);">{{ row.status_sentence }}</div>
                   </div>
                   <div style="display:flex; align-items:center; gap:10px;">
                     <span style="font-family:'JetBrains Mono',monospace; font-weight:800; font-size:15px;">{{ row.percentage }}%</span>

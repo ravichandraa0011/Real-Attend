@@ -109,6 +109,7 @@
       </div>
 
       <div class="receipt-body">
+        <div class="row"><span>{{ ui_strings.receipt_masked_label }}</span><strong class="mono">{{ masked_usn }}</strong></div>
         <div class="row"><span>Course</span><strong>{{ session.course.code }}</strong></div>
         <div class="row"><span>Status</span><strong>{% if record.status == "pending" %}Pending Faculty Review{% else %}{{ record.status|title }}{% endif %}</strong></div>
         <div class="row"><span>Recorded</span><strong class="mono">{{ record.marked_at|date:"d M Y, H:i" }}</strong></div>

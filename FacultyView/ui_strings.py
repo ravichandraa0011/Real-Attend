@@ -97,6 +97,8 @@ UI_STRINGS = {
     # Receipt & Projector classroom copy
     "receipt_heading": "Attendance Verified",
     "receipt_saved_note": "Saved to the official class register. You may safely close this tab.",
+    "receipt_masked_label": "Student ID (masked)",
+    "checkin_step_confirm": "3. Confirm your check-in",
     "projector_room_title": "The Room Fills Up",
     "projector_room_privacy": "Anonymous live headcount — no names, USNs, or seat positions are displayed.",
     "projector_timer_active": "QR refreshes in {seconds}s",

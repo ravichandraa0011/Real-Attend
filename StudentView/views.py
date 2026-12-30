@@ -514,13 +514,15 @@ def student_receipt(request, receipt_code):
         ),
         receipt_code=receipt_code,
     )
+    raw_roll = (record.student.s_roll or "").strip()
+    masked_usn = f"{raw_roll[:-2]}\u2022\u2022" if len(raw_roll) >= 4 else "\u2022\u2022"
     response = render(
         request,
         "StudentView/receipt.html",
         {
             "record": record,
             "session": record.session,
-            "student": record.student,
+            "masked_usn": masked_usn,
         },
     )
     response["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
@@ -614,10 +616,22 @@ def my_attendance(request):
             total_held += held
             total_attended += attended
             step_count = min(12, plan["classes_needed"])
+            if held == 0:
+                status_sentence = "No classes have been held yet."
+            elif plan["is_shortage"]:
+                n = plan["classes_needed"]
+                status_sentence = f"Attend the next {n} class{'es' if n != 1 else ''} in a row to reach {course_threshold}%."
+            elif plan["safe_to_miss"] == 0:
+                status_sentence = f"You are on track at {plan['percentage']}%. Attend the next class to build a safe buffer."
+            else:
+                s = plan["safe_to_miss"]
+                status_sentence = f"You are on track and can miss up to {s} class{'es' if s != 1 else ''}."
             subject_rows.append({
                 "course": c,
                 "held": held,
                 "attended": attended,
+                "course_threshold": course_threshold,
+                "status_sentence": status_sentence,
                 "recovery_steps": list(range(1, step_count + 1)),
                 "recovery_overflow": max(0, plan["classes_needed"] - step_count),
                 **plan,
