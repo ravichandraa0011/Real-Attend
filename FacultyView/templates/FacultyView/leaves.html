@@ -56,14 +56,14 @@
             <th>Session</th>
             <th>Reason</th>
             <th>Status</th>
-            <th style="text-align:right;">Decision</th>
+            <th class="text-right">Decision</th>
           </tr>
         </thead>
         <tbody>
           {% for lr in leave_rows %}
             <tr>
               <td>
-                <div class="mono" style="font-weight:700; color:var(--su-ink);">{{ lr.student.s_roll }}</div>
+                <div class="mono fw-700 text-ink">{{ lr.student.s_roll }}</div>
                 <div class="student-meta">{{ lr.student.full_name }}</div>
               </td>
               <td>
@@ -73,10 +73,10 @@
               <td class="student-meta">
                 {% if lr.session %}{{ lr.session.course.code }} ({{ lr.session.room }}){% else %}General{% endif %}
               </td>
-              <td style="max-width:260px;">
+              <td class="max-w-260">
                 {{ lr.reason }}
                 {% if lr.supporting_document %}
-                  <div style="margin-top:6px;">
+                  <div class="mt-2">
                     <a href="{% url 'serve_leave_doc' lr.id %}" target="_blank" rel="noopener" class="btn btn-outline btn-sm">View Proof</a>
                   </div>
                 {% endif %}
@@ -116,7 +116,7 @@
               </td>
             </tr>
           {% empty %}
-            <tr><td colspan="6" style="text-align:center; padding:36px; color:var(--su-muted);">No leave or OD requests yet.</td></tr>
+            <tr><td colspan="6" class="text-center p-6 text-muted">No leave or OD requests yet. Student submissions will appear here.</td></tr>
           {% endfor %}
         </tbody>
       </table>

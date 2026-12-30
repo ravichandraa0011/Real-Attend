@@ -4089,5 +4089,7 @@ tr.alert-warning td:first-child { box-shadow: inset 3px 0 0 #F59E0B; }
 .btn-danger-fill:hover { opacity: 0.92; }
 .w-auto { width: auto; }
 .min-w-160 { min-width: 160px; }
+.max-w-260 { max-width: 260px; }
+.m-3 { margin: 12px; }
 .overflow-x-auto { overflow-x: auto; }
 

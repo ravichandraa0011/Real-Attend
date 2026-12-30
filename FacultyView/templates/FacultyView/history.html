@@ -10,7 +10,7 @@
       <p class="page-subtitle">Review past sessions, monitor cohort trends, and export official records.</p>
     </div>
     <div class="header-actions">
-      <form method="GET" style="margin:0;">
+      <form method="GET" class="m-0">
         <select name="course" class="session-switcher" data-auto-submit aria-label="Filter by course">
           <option value="">All Courses</option>
           {% for c in courses %}
@@ -47,7 +47,7 @@
     </div>
   </section>
 
-  <section class="panel" style="margin-bottom:20px;">
+  <section class="panel mb-5">
     <div class="panel-header">
       <div>
         <h2 class="panel-title">Recent Session Attendance Trend</h2>
@@ -63,7 +63,7 @@
         <div class="svg-trend-tooltip" id="trendTooltip"></div>
         <svg id="svgTrendChart" data-threshold="{{ attendance_min_threshold }}" viewBox="0 0 880 250" class="svg-chart-full" role="group" aria-label="Attendance trend chart"></svg>
       </div>
-      <div class="chart-wrap chart-fade" id="barTrendWrap" style="display:none; opacity:0;">
+      <div class="chart-wrap chart-fade" id="barTrendWrap" hidden>
         <div class="bar-chart" id="trendChart"></div>
       </div>
     </div>
@@ -83,7 +83,7 @@
             <th>Status</th>
             <th>Attendance</th>
             <th>Flags</th>
-            <th style="text-align:right;">Actions</th>
+            <th class="text-right">Actions</th>
           </tr>
         </thead>
         <tbody>
@@ -139,7 +139,7 @@
             </tr>
           {% empty %}
             <tr>
-              <td colspan="7" style="text-align:center; padding:32px; color:var(--su-muted);">No sessions recorded yet.</td>
+              <td colspan="7" class="text-center p-6 text-muted">No sessions recorded yet. Start a session from Live to see history here.</td>
             </tr>
           {% endfor %}
         </tbody>

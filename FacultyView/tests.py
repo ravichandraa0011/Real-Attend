@@ -1482,3 +1482,33 @@ class HardenedAttendancePlatformTests(TestCase):
         self.assertEqual(lr.status, LeaveRequest.STATUS_REJECTED)
         self.assertEqual(lr.review_note, "Event letter missing")
         self.assertTrue(AuditLog.objects.filter(action="leave.rejected", details__icontains="Event letter missing").exists())
+
+    def test_phase6_states_onboarding_checklist_and_skeleton(self):
+        User = get_user_model()
+        new_faculty = User.objects.create_user(
+            username="new.lecturer", password="TestOnly-NewFac-1!", is_staff=True, is_superuser=False
+        )
+        self.client.force_login(new_faculty)
+
+        # First-run onboarding checklist visible for a new lecturer with no sessions
+        r_dash = self.client.get(reverse("faculty_view"))
+        self.assertEqual(r_dash.status_code, 200)
+        for step_label in (
+            "Create a course",
+            "Import student roster",
+            "Start an attendance session",
+            "Open Projector Mode",
+        ):
+            self.assertContains(r_dash, step_label)
+        self.assertContains(r_dash, "offlineBanner")
+
+        # Empty states render cleanly on history, leaves, alerts, audit
+        for url_name in ("history_view", "leaves_view", "alerts_view", "audit_log_view"):
+            resp = self.client.get(reverse(url_name))
+            self.assertEqual(resp.status_code, 200, f"{url_name} returned {resp.status_code}")
+
+        # Active faculty dashboard includes skeleton & error banner primitives
+        self.client.force_login(self.faculty)
+        r_live = self.client.get(reverse("faculty_view"))
+        self.assertContains(r_live, "rosterSkeleton")
+        self.assertContains(r_live, "rosterErrorBanner")

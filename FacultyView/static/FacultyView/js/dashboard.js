@@ -410,18 +410,29 @@
     renderRoster();
   }
 
+  let consecutivePollErrors = 0;
   async function pollState() {
     if (!state || document.hidden) return;
+    const errBanner = document.getElementById("rosterErrorBanner");
     try {
       const headers = lastStateEtag ? { "If-None-Match": lastStateEtag } : {};
       const res = await fetch(`/api/sessions/${state.session_id}/state/`, { cache: "no-cache", headers });
-      if (res.status === 304) return;
-      if (!res.ok) return;
+      if (res.status === 304) {
+        consecutivePollErrors = 0;
+        if (errBanner) errBanner.hidden = true;
+        return;
+      }
+      if (!res.ok) throw new Error("poll failed");
+      consecutivePollErrors = 0;
+      if (errBanner) errBanner.hidden = true;
       const etag = res.headers.get("ETag");
       if (etag) lastStateEtag = etag;
       const next = await res.json();
       applyState(next);
-    } catch (_) {}
+    } catch (_) {
+      consecutivePollErrors += 1;
+      if (errBanner && consecutivePollErrors >= 2) errBanner.hidden = false;
+    }
   }
 
   async function toggleStudent(roll, btn) {

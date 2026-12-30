@@ -114,14 +114,14 @@
     areaBtn.classList.add("active"); barBtn.classList.remove("active");
     areaBtn.setAttribute("aria-pressed", "true"); barBtn.setAttribute("aria-pressed", "false");
     barWrap.style.opacity = "0";
-    toggleTimer = setTimeout(() => { barWrap.style.display = "none"; areaWrap.style.display = "block"; requestAnimationFrame(() => areaWrap.style.opacity = "1"); }, 120);
+    toggleTimer = setTimeout(() => { barWrap.hidden = true; areaWrap.hidden = false; requestAnimationFrame(() => areaWrap.style.opacity = "1"); }, 120);
   });
   barBtn?.addEventListener("click", () => {
     clearTimeout(toggleTimer);
     barBtn.classList.add("active"); areaBtn.classList.remove("active");
     barBtn.setAttribute("aria-pressed", "true"); areaBtn.setAttribute("aria-pressed", "false");
     areaWrap.style.opacity = "0";
-    toggleTimer = setTimeout(() => { areaWrap.style.display = "none"; barWrap.style.display = "block"; requestAnimationFrame(() => barWrap.style.opacity = "1"); }, 120);
+    toggleTimer = setTimeout(() => { areaWrap.hidden = true; barWrap.hidden = false; requestAnimationFrame(() => barWrap.style.opacity = "1"); }, 120);
   });
 
   document.querySelectorAll("[data-delete-session]").forEach((btn) => {
