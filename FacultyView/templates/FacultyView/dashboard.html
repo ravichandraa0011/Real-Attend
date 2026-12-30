@@ -55,8 +55,10 @@
           </a>
         <a href="{% url 'api_export_csv' session.id %}" class="btn btn-quiet">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
-          Export CSV
+          CSV
         </a>
+        <a href="{% url 'api_export_xlsx' session.id %}" class="btn btn-quiet">XLSX</a>
+        <a href="{% url 'api_export_pdf' session.id %}" class="btn btn-quiet">PDF</a>
         <a href="{% url 'session_report' session.id %}" class="btn btn-quiet" target="_blank" rel="noopener">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true"><path d="M6 9V2h12v7M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
           Print Report
@@ -544,6 +546,29 @@
         <div class="modal-footer">
           <button type="button" class="btn btn-outline" id="cancelReopenModal">Cancel</button>
           <button type="submit" class="btn btn-gold">Reopen Session</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Reject Flagged Check-In Modal (Accessible replacement for window.prompt) -->
+  <div class="modal-backdrop" id="rejectFlagModal" role="dialog" aria-modal="true" aria-labelledby="rejectFlagTitle">
+    <div class="modal-card" style="max-width:440px;">
+      <div class="modal-header">
+        <h2 id="rejectFlagTitle">Reject Flagged Check-In</h2>
+        <button type="button" class="btn btn-outline btn-icon" id="closeRejectFlagModal" aria-label="Close modal">&times;</button>
+      </div>
+      <form id="rejectFlagForm">
+        <div class="modal-body">
+          <p id="rejectFlagDesc" style="margin:0 0 12px; font-size:13.5px; color:var(--su-muted);">This removes the pending check-in record and records your reason permanently in the Audit Log.</p>
+          <div class="field">
+            <label for="rejectFlagReason">Reason for rejection (required)</label>
+            <input type="text" id="rejectFlagReason" placeholder="e.g., Confirmed shared-device proxy attempt" required />
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" id="cancelRejectFlagModal">Cancel</button>
+          <button type="submit" class="btn btn-danger-outline">Reject Check-In</button>
         </div>
       </form>
     </div>

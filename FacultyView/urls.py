@@ -19,6 +19,8 @@ urlpatterns = [
     path("roster/", views.roster_view, name="roster_view"),
     path("roster/sample-csv/", views.download_sample_csv, name="download_sample_csv"),
     path("roster/export-shortage/", views.export_shortage_csv, name="export_shortage_csv"),
+    path("roster/export-shortage.xlsx", views.export_shortage_xlsx, name="export_shortage_xlsx"),
+    path("schedule/", views.schedule_view, name="schedule_view"),
     path("leaves/", views.leaves_view, name="leaves_view"),
     path("analytics/", views.analytics_view, name="analytics_view"),
     path("alerts/", views.alerts_view, name="alerts_view"),
@@ -32,6 +34,7 @@ urlpatterns = [
     path("sw.js", views.pwa_service_worker, name="pwa_service_worker"),
     # Health check & Command Palette search
     path("api/health/", views.api_health, name="api_health"),
+    path("api/health/ready/", views.api_health_ready, name="api_health_ready"),
     path("api/command-search/", views.api_command_search, name="api_command_search"),
     path("api/backup/json/", views.api_backup_json, name="api_backup_json"),
     # Protected APIs
@@ -49,4 +52,6 @@ urlpatterns = [
     path("api/sessions/<uuid:session_id>/toggle/", views.api_toggle_student, name="api_toggle_student"),
     path("api/sessions/<uuid:session_id>/bulk/", views.api_bulk_action, name="api_bulk_action"),
     path("api/sessions/<uuid:session_id>/export/", views.api_export_csv, name="api_export_csv"),
+    path("api/sessions/<uuid:session_id>/export.xlsx", views.api_export_xlsx, name="api_export_xlsx"),
+    path("api/sessions/<uuid:session_id>/export.pdf", views.api_export_pdf, name="api_export_pdf"),
 ]

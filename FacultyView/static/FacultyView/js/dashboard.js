@@ -195,14 +195,7 @@
       btn.addEventListener("click", () => setStudentStatus(btn.dataset.confirmRoll, "confirm"));
     });
     tbody.querySelectorAll("[data-reject-roll]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const reason = (window.prompt(`Reason for rejecting flagged check-in (${btn.dataset.rejectRoll}):`) || "").trim();
-        if (!reason) {
-          window.SU.toast("Rejection cancelled — a reason is required.", "error");
-          return;
-        }
-        setStudentStatus(btn.dataset.rejectRoll, "reject_flag", reason);
-      });
+      btn.addEventListener("click", () => openRejectFlagModal(btn.dataset.rejectRoll));
     });
     tbody.querySelectorAll("[data-photo-roll]").forEach((btn) => {
       btn.addEventListener("click", () => openPhotoCompare(btn.dataset.photoRoll));
@@ -557,6 +550,7 @@
     if (e.key === "Escape") {
       document.getElementById("newSessionModal")?.classList.remove("open");
       document.getElementById("bulkConfirmModal")?.classList.remove("open");
+      closeRejectFlagModal();
       bulkOverflowMenu?.classList.remove("open");
       bulkMenuBtn?.setAttribute("aria-expanded", "false");
       return;
@@ -573,6 +567,40 @@
     } else if (e.key === "n" || e.key === "N") {
       document.getElementById("openNewSessionModal")?.click();
     }
+  });
+
+  // Reject Flagged Check-In Modal
+  const rejectModal = document.getElementById("rejectFlagModal");
+  const rejectForm = document.getElementById("rejectFlagForm");
+  const rejectInput = document.getElementById("rejectFlagReason");
+  const rejectDesc = document.getElementById("rejectFlagDesc");
+  let pendingRejectRoll = null;
+
+  function openRejectFlagModal(roll) {
+    pendingRejectRoll = roll;
+    if (rejectDesc) rejectDesc.textContent = `Reject the flagged pending check-in for ${roll}. This action and reason are permanently recorded in the Audit Log.`;
+    if (rejectInput) rejectInput.value = "";
+    rejectModal?.classList.add("open");
+    setTimeout(() => rejectInput?.focus(), 60);
+  }
+  function closeRejectFlagModal() {
+    rejectModal?.classList.remove("open");
+    pendingRejectRoll = null;
+  }
+  document.getElementById("closeRejectFlagModal")?.addEventListener("click", closeRejectFlagModal);
+  document.getElementById("cancelRejectFlagModal")?.addEventListener("click", closeRejectFlagModal);
+  rejectModal?.addEventListener("click", (e) => { if (e.target === rejectModal) closeRejectFlagModal(); });
+  rejectForm?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const reason = (rejectInput?.value || "").trim();
+    if (!reason || !pendingRejectRoll) {
+      window.SU.toast("Please enter a reason to reject this flagged check-in.", "error");
+      rejectInput?.focus();
+      return;
+    }
+    const roll = pendingRejectRoll;
+    closeRejectFlagModal();
+    await setStudentStatus(roll, "reject_flag", reason);
   });
 
   // Photo Verification Compare Modal

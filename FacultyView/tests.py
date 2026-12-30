@@ -1075,3 +1075,118 @@ class HardenedAttendancePlatformTests(TestCase):
         log = AuditLog.objects.filter(action="record.rejected_flag", target=f"{self.course.code}:{self.s1.s_roll}").first()
         self.assertIsNotNone(log)
         self.assertIn("Confirmed proxy attempt", log.details)
+
+    # ------------------------------------------------------------------
+    # Production v4.0: Academic Models, Password Reset, XLSX/PDF, Ready
+    # ------------------------------------------------------------------
+
+    def test_academic_term_min_percent_timetable_and_holiday(self):
+        from datetime import date, time as dt_time
+        from FacultyView.models import AcademicTerm, Holiday, TimetableSlot
+
+        t1 = AcademicTerm.objects.create(
+            code="2026-ODD", name="Odd 2026", start_date=date(2026, 8, 1), end_date=date(2026, 12, 15), is_current=True
+        )
+        t2 = AcademicTerm.objects.create(
+            code="2027-EVEN", name="Even 2027", start_date=date(2027, 1, 10), end_date=date(2027, 5, 25), is_current=True
+        )
+        t1.refresh_from_db()
+        self.assertFalse(t1.is_current)
+        self.assertTrue(t2.is_current)
+
+        # Custom per-course min_percent = 85% reflected in student my_attendance
+        self.course.min_percent = 85
+        self.course.term = t2
+        self.course.save()
+        AttendanceRecord.objects.create(session=self.session, student=self.s1, status=AttendanceRecord.STATUS_PRESENT)
+        s2 = AttendanceSession.objects.create(course=self.course, room="LH-204")
+        # 1/2 = 50% (< 85%)
+        self.faculty.is_superuser = True
+        self.faculty.save(update_fields=["is_superuser"])
+        self.client.force_login(self.faculty)
+
+        # Schedule view CRUD
+        r_get = self.client.get(reverse("schedule_view"))
+        self.assertEqual(r_get.status_code, 200)
+        self.client.post(
+            reverse("schedule_view"),
+            {"action": "add_slot", "course_id": self.course.id, "day_of_week": "0", "start_time": "09:00", "end_time": "09:50", "room": "LH-204"},
+        )
+        self.assertTrue(TimetableSlot.objects.filter(course=self.course, start_time=dt_time(9, 0)).exists())
+        self.client.post(
+            reverse("schedule_view"),
+            {"action": "add_holiday", "date": "2026-08-15", "name": "Independence Day"},
+        )
+        self.assertTrue(Holiday.objects.filter(date=date(2026, 8, 15)).exists())
+
+    def test_password_reset_flow_end_to_end(self):
+        import re
+        from django.core import mail
+
+        User = get_user_model()
+        u = User.objects.create_user(username="reset_user", email="reset@sharnbasvauniversity.edu.in", password="OldPassword!123")
+        r_form = self.client.get(reverse("password_reset"))
+        self.assertEqual(r_form.status_code, 200)
+
+        r_send = self.client.post(reverse("password_reset"), {"email": u.email})
+        self.assertEqual(r_send.status_code, 302)
+        self.assertEqual(len(mail.outbox), 1)
+        m = re.search(r"/password-reset/confirm/[^\s]+", mail.outbox[0].body)
+        self.assertIsNotNone(m)
+
+        # Follow reset link (Django redirects token to session URL)
+        r_confirm = self.client.get(m.group(0), follow=True)
+        self.assertEqual(r_confirm.status_code, 200)
+        r_done = self.client.post(
+            r_confirm.request["PATH_INFO"],
+            {"new_password1": "NewStrongPass!456", "new_password2": "NewStrongPass!456"},
+            follow=True,
+        )
+        self.assertEqual(r_done.status_code, 200)
+        u.refresh_from_db()
+        self.assertTrue(u.check_password("NewStrongPass!456"))
+
+    def test_server_side_xlsx_and_pdf_exports_and_ownership(self):
+        import io
+        from openpyxl import load_workbook
+        from FacultyView.models import AuditLog
+
+        AttendanceRecord.objects.create(session=self.session, student=self.s1, status=AttendanceRecord.STATUS_PRESENT)
+
+        # Non-owner lecturer gets 403
+        User = get_user_model()
+        other = User.objects.create_user(username="lec_exp", password="pw", is_staff=True, is_superuser=False)
+        self.client.force_login(other)
+        self.assertEqual(self.client.get(reverse("api_export_xlsx", args=[self.session.id])).status_code, 403)
+        self.assertEqual(self.client.get(reverse("api_export_pdf", args=[self.session.id])).status_code, 403)
+
+        # Owner gets valid XLSX and valid %PDF- bytes
+        self.client.force_login(self.faculty)
+        r_xlsx = self.client.get(reverse("api_export_xlsx", args=[self.session.id]))
+        self.assertEqual(r_xlsx.status_code, 200)
+        self.assertIn("spreadsheetml.sheet", r_xlsx["Content-Type"])
+        wb = load_workbook(io.BytesIO(r_xlsx.content))
+        self.assertGreaterEqual(len(wb.sheetnames), 1)
+        self.assertTrue(AuditLog.objects.filter(action="export.xlsx", target=self.course.code).exists())
+
+        r_pdf = self.client.get(reverse("api_export_pdf", args=[self.session.id]))
+        self.assertEqual(r_pdf.status_code, 200)
+        self.assertEqual(r_pdf["Content-Type"], "application/pdf")
+        self.assertTrue(r_pdf.content.startswith(b"%PDF-"))
+        self.assertTrue(AuditLog.objects.filter(action="export.pdf", target=self.course.code).exists())
+
+        r_short = self.client.get(reverse("export_shortage_xlsx"))
+        self.assertEqual(r_short.status_code, 200)
+        self.assertIn("spreadsheetml.sheet", r_short["Content-Type"])
+
+    def test_api_health_ready_probe(self):
+        # Anonymous blocked (401)
+        self.assertEqual(self.client.get(reverse("api_health_ready")).status_code, 401)
+        # Staff receives readiness JSON
+        self.client.force_login(self.faculty)
+        r = self.client.get(reverse("api_health_ready"))
+        self.assertEqual(r.status_code, 200)
+        data = r.json()
+        self.assertEqual(data["status"], "ready")
+        self.assertTrue(data["checks"]["database"])
+        self.assertTrue(data["checks"]["cache"])

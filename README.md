@@ -472,7 +472,11 @@ Includes **35 automated security, integrity, retention, and DevOps tests** cover
 - **Security Middleware:** `ContentSecurityPolicyMiddleware` enforces `script-src 'self'`, `object-src 'none'`, `frame-ancestors 'none'`, `form-action 'self'`, while preserving `default-src 'none'; sandbox` on protected media responses.
 - **Pending Flag Controls:** Faculty can individually **Confirm** or **Reject** (mandatory reason logged to immutable `AuditLog`) any flagged pending check-in.
 - **Password Rotation Utility:** `python manage.py rotate_student_passwords --confirm` rotates all linked student logins to random 10-character unambiguous passwords saved strictly to gitignored `local_secrets/student_credentials.csv`.
-- **Automated Tests:** **`53/53`** passing via `python manage.py test`.
+- **Production Academic Core:** `AcademicTerm`, per-course `min_percent`, weekly `TimetableSlot`, and `Holiday` calendar at `/schedule/`.
+- **Account Self-Service:** Branded token-based `/password-reset/` flow compatible with console dev email and production SMTP.
+- **Official Server-Side Exports:** Styled Excel (`.xlsx` via `openpyxl`) and paginated A4 PDF registers (`.pdf` via `reportlab`) with ownership checks & `AuditLog` trails.
+- **Observability:** Structured stdout `LOGGING` + staff-only deep readiness probe at `/api/health/ready/` (DB + cache).
+- **Automated Tests:** **`57/57`** passing via `python manage.py test`.
 
 ---
 

@@ -21,18 +21,26 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_GET, require_POST
 
 from .models import (
+    AcademicTerm,
     AttendanceRecord,
     AttendanceSession,
     AuditLog,
     Branch,
     Course,
     FacultyApplication,
+    Holiday,
     InterventionNote,
     LeaveRequest,
     Section,
     Student,
+    TimetableSlot,
     Year,
     generate_pin,
+)
+from .exports import (
+    build_session_pdf_bytes,
+    build_session_xlsx_bytes,
+    build_shortage_xlsx_bytes,
 )
 from .utils import (
     api_staff_required,
@@ -964,6 +972,30 @@ def api_health(request):
     """Minimal liveness probe — leaks no internal counts or metadata."""
     AttendanceSession.objects.exists()
     return JsonResponse({"status": "ok"})
+
+
+@api_staff_required
+@require_GET
+def api_health_ready(request):
+    """Staff-only deep readiness probe checking DB and shared cache connectivity."""
+    from django.core.cache import cache
+    from django.db import connection
+
+    checks = {"database": False, "cache": False}
+    try:
+        with connection.cursor() as cur:
+            cur.execute("SELECT 1")
+            cur.fetchone()
+        checks["database"] = True
+    except Exception:
+        checks["database"] = False
+    try:
+        cache.set("su_ready_probe", "1", timeout=10)
+        checks["cache"] = cache.get("su_ready_probe") == "1"
+    except Exception:
+        checks["cache"] = False
+    ok = all(checks.values())
+    return JsonResponse({"status": "ready" if ok else "degraded", "checks": checks}, status=200 if ok else 503)
 
 
 @api_staff_required
@@ -1939,3 +1971,155 @@ def api_export_csv(request, session_id):
         )
 
     return response
+
+
+@api_staff_required
+@require_GET
+def api_export_xlsx(request, session_id):
+    session = _get_active_or_latest_session(session_id)
+    if not user_owns_session(request.user, session):
+        return JsonResponse({"error": "Forbidden."}, status=403)
+    log_audit(request, "export.xlsx", session.course.code, f"present={session.present_count}")
+    state = serialize_session_state(request, session)
+    data = build_session_xlsx_bytes(session, state)
+    filename = f"SU_Attendance_{session.course.code}_{session.started_at:%Y%m%d_%H%M}.xlsx"
+    response = HttpResponse(
+        data,
+        content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
+    response["Content-Disposition"] = f'attachment; filename="{filename}"'
+    response["Cache-Control"] = "no-store"
+    return response
+
+
+@api_staff_required
+@require_GET
+def api_export_pdf(request, session_id):
+    session = _get_active_or_latest_session(session_id)
+    if not user_owns_session(request.user, session):
+        return JsonResponse({"error": "Forbidden."}, status=403)
+    log_audit(request, "export.pdf", session.course.code, f"present={session.present_count}")
+    state = serialize_session_state(request, session)
+    data = build_session_pdf_bytes(session, state)
+    filename = f"SU_Attendance_{session.course.code}_{session.started_at:%Y%m%d_%H%M}.pdf"
+    response = HttpResponse(data, content_type="application/pdf")
+    response["Content-Disposition"] = f'attachment; filename="{filename}"'
+    response["Cache-Control"] = "no-store"
+    return response
+
+
+@staff_required
+@require_GET
+def export_shortage_xlsx(request):
+    ctx = _build_roster_context(request)
+    threshold = settings.ATTENDANCE_MIN_THRESHOLD
+    shortage_rows = [r for r in ctx["student_rows"] if r["is_shortage"]]
+    data = build_shortage_xlsx_bytes(shortage_rows, threshold)
+    log_audit(request, "export.shortage_xlsx", "roster", f"count={len(shortage_rows)}")
+    response = HttpResponse(
+        data,
+        content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
+    response["Content-Disposition"] = f'attachment; filename="SU_Shortage_List_Below_{threshold}pct.xlsx"'
+    response["Cache-Control"] = "no-store"
+    return response
+
+
+@staff_required
+def schedule_view(request):
+    """Academic terms, weekly timetable slots, and university holiday calendar."""
+    from datetime import date, time as dt_time
+
+    notice = ""
+    error = ""
+    if request.method == "POST":
+        action = request.POST.get("action", "")
+        if action == "add_slot":
+            course = Course.objects.filter(id=request.POST.get("course_id")).first()
+            if not course or not user_owns_course(request.user, course):
+                error = "You do not have permission to schedule this course."
+            else:
+                try:
+                    dow = int(request.POST.get("day_of_week", "0"))
+                    st = dt_time.fromisoformat(request.POST.get("start_time", "09:00"))
+                    et = dt_time.fromisoformat(request.POST.get("end_time", "09:50"))
+                    room = request.POST.get("room", "LH-204").strip()[:40] or "LH-204"
+                    if et <= st:
+                        error = "End time must be after start time."
+                    else:
+                        TimetableSlot.objects.create(
+                            course=course, day_of_week=dow, start_time=st, end_time=et, room=room
+                        )
+                        log_audit(request, "timetable.add", course.code, f"dow={dow} {st:%H:%M}-{et:%H:%M}")
+                        notice = f"Added timetable slot for {course.code}."
+                except (ValueError, IntegrityError):
+                    error = "Invalid time or duplicate timetable slot."
+        elif action == "delete_slot":
+            slot = TimetableSlot.objects.select_related("course").filter(id=request.POST.get("slot_id")).first()
+            if slot and user_owns_course(request.user, slot.course):
+                code = slot.course.code
+                slot.delete()
+                log_audit(request, "timetable.delete", code, "Removed slot")
+                notice = "Timetable slot removed."
+            else:
+                error = "Slot not found or permission denied."
+        elif action == "add_holiday" and request.user.is_superuser:
+            try:
+                h_date = date.fromisoformat(request.POST.get("date", ""))
+                h_name = request.POST.get("name", "").strip()[:120]
+                if not h_name:
+                    error = "Holiday name is required."
+                else:
+                    Holiday.objects.update_or_create(
+                        date=h_date,
+                        defaults={"name": h_name, "term": AcademicTerm.objects.filter(is_current=True).first()},
+                    )
+                    log_audit(request, "holiday.add", str(h_date), h_name)
+                    notice = f"Added holiday: {h_name}."
+            except ValueError:
+                error = "Enter a valid holiday date."
+        elif action == "delete_holiday" and request.user.is_superuser:
+            h = Holiday.objects.filter(id=request.POST.get("holiday_id")).first()
+            if h:
+                log_audit(request, "holiday.delete", str(h.date), h.name)
+                h.delete()
+                notice = "Holiday removed."
+        elif action == "add_term" and request.user.is_superuser:
+            try:
+                code = request.POST.get("code", "").strip().upper()[:24]
+                name = request.POST.get("name", "").strip()[:100]
+                sd = date.fromisoformat(request.POST.get("start_date", ""))
+                ed = date.fromisoformat(request.POST.get("end_date", ""))
+                is_cur = request.POST.get("is_current") == "on"
+                if not code or not name or ed <= sd:
+                    error = "Enter valid term code, name, and date range."
+                else:
+                    AcademicTerm.objects.create(code=code, name=name, start_date=sd, end_date=ed, is_current=is_cur)
+                    log_audit(request, "term.add", code, name)
+                    notice = f"Saved academic term {code}."
+            except (ValueError, IntegrityError):
+                error = "Could not save academic term (code may already exist)."
+
+    courses_qs = Course.objects.select_related("branch", "year", "section").all()
+    slots_qs = TimetableSlot.objects.select_related("course").all()
+    if not request.user.is_superuser:
+        courses_qs = courses_qs.filter(faculty=request.user)
+        slots_qs = slots_qs.filter(course__faculty=request.user)
+
+    today = timezone.localdate()
+    return render(
+        request,
+        "FacultyView/schedule.html",
+        {
+            "active_nav": "schedule",
+            "courses": list(courses_qs),
+            "slots": list(slots_qs),
+            "holidays": list(Holiday.objects.all()),
+            "terms": list(AcademicTerm.objects.all()),
+            "current_term": AcademicTerm.objects.filter(is_current=True).first(),
+            "today_holiday": Holiday.objects.filter(date=today).first(),
+            "day_choices": TimetableSlot.DAY_CHOICES,
+            "notice": notice,
+            "error": error,
+        },
+    )
