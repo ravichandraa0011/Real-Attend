@@ -122,6 +122,8 @@
               <td style="text-align:right; white-space:nowrap;">
                 <a href="{% url 'faculty_view' %}?session={{ row.session.id }}" class="btn btn-outline btn-sm">Open</a>
                 <a href="{% url 'api_export_csv' row.session.id %}" class="btn btn-outline btn-sm">CSV</a>
+                <a href="{% url 'api_export_xlsx' row.session.id %}" class="btn btn-outline btn-sm">XLSX</a>
+                <a href="{% url 'api_export_pdf' row.session.id %}" class="btn btn-outline btn-sm">PDF</a>
                 <a href="{% url 'session_report' row.session.id %}" class="btn btn-outline btn-sm" target="_blank" rel="noopener">Print</a>
                 <button type="button" class="btn btn-danger-outline btn-sm" data-delete-session="{{ row.session.id }}">Delete</button>
               </td>
