@@ -1210,3 +1210,46 @@ class HardenedAttendancePlatformTests(TestCase):
         self.assertEqual(data["status"], "ready")
         self.assertTrue(data["checks"]["database"])
         self.assertTrue(data["checks"]["cache"])
+
+    def test_privacy_notice_consent_and_purge_expired_photos_dry_run(self):
+        import io
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from django.core.management import call_command
+
+        r_priv = self.client.get(reverse("privacy_notice"))
+        self.assertEqual(r_priv.status_code, 200)
+        self.assertContains(r_priv, "180 days")
+
+        r_reg = self.client.get(reverse("student_register"))
+        self.assertEqual(r_reg.status_code, 200)
+        self.assertContains(r_reg, reverse("privacy_notice"))
+
+        old_rec = AttendanceRecord.objects.create(
+            session=self.session,
+            student=self.s1,
+            verification_photo=SimpleUploadedFile("old.jpg", self._make_tiny_jpeg_bytes(), content_type="image/jpeg"),
+        )
+        AttendanceRecord.objects.filter(pk=old_rec.pk).update(marked_at=timezone.now() - timedelta(days=200))
+
+        fresh_rec = AttendanceRecord.objects.create(
+            session=self.session,
+            student=self.s2,
+            verification_photo=SimpleUploadedFile("fresh.jpg", self._make_tiny_jpeg_bytes(), content_type="image/jpeg"),
+        )
+
+        # Dry-run MUST keep both photos
+        out = io.StringIO()
+        call_command("purge_expired_photos", stdout=out)
+        self.assertIn("[DRY-RUN]", out.getvalue())
+        self.assertIn("1 expired", out.getvalue())
+        old_rec.refresh_from_db()
+        self.assertTrue(bool(old_rec.verification_photo))
+
+        # --delete removes ONLY expired photo
+        out2 = io.StringIO()
+        call_command("purge_expired_photos", "--delete", stdout=out2)
+        old_rec.refresh_from_db()
+        fresh_rec.refresh_from_db()
+        self.assertFalse(bool(old_rec.verification_photo))
+        self.assertTrue(bool(fresh_rec.verification_photo))
+        fresh_rec.verification_photo.delete(save=False)

@@ -64,6 +64,15 @@ def _find_session_by_token(token: str):
     return None
 
 
+def privacy_notice_view(request):
+    """Public privacy & photo retention notice linked from registration and selfie capture."""
+    return render(
+        request,
+        "StudentView/privacy.html",
+        {"retention_days": int(getattr(settings, "PHOTO_RETENTION_DAYS", 180))},
+    )
+
+
 def student_portal_view(request):
     """Dedicated Student Portal Hub explaining QR check-in, registration, login, and Leave/OD."""
     student = getattr(request.user, "student_profile", None) if request.user.is_authenticated else None

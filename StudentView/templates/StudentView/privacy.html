@@ -1,0 +1,50 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Privacy Notice — {{ institution_name }}</title>
+    <link rel="stylesheet" href="{% static 'FacultyView/fonts.css' %}?v=1.0" />
+    <link rel="stylesheet" href="{% static 'FacultyView/su_platform.css' %}?v=5.0" />
+    <script src="{% static 'FacultyView/js/theme-init.js' %}?v=1.0"></script>
+  </head>
+  <body class="portal-body">
+    <header class="unav">
+      <div class="unav-inner">
+        <a href="{% url 'student_portal' %}" class="unav-brand">
+          <div class="unav-brand-copy">
+            <strong>Real-Attend</strong>
+            <span>{{ institution_name }}</span>
+          </div>
+        </a>
+        <div class="unav-actions">
+          <a href="{% url 'student_portal' %}" class="btn btn-outline btn-sm">Student Portal</a>
+        </div>
+      </div>
+    </header>
+    <main class="page-container auth-split-wrap">
+      <article class="panel auth-form-card">
+        <div class="panel-body">
+          <h1 class="auth-heading">Privacy &amp; Photo Retention Notice</h1>
+          <p class="student-meta">Last updated: December 2026 &bull; {{ institution_name }}, {{ institution_location }}</p>
+          <hr />
+          <h2>What We Collect</h2>
+          <ul>
+            <li><strong>Attendance Record:</strong> Course, session timestamp, verification method, and status (Present, Late, Pending, or Excused).</li>
+            <li><strong>Verification Photos (Optional):</strong> Only if you upload a reference photo during registration or if your faculty enables live photo verification for a session. No automated biometric face recognition AI is used.</li>
+            <li><strong>Classroom Location (Optional):</strong> Used only when a session enables classroom location checks, solely to verify presence inside the room radius.</li>
+            <li><strong>Device Marker:</strong> A hashed browser marker to prevent duplicate check-ins from the same phone in a single class session.</li>
+          </ul>
+          <h2>How Long Data Is Kept</h2>
+          <p>Session check-in verification photos are retained for up to <strong>{{ retention_days }} days</strong> and then scheduled for permanent deletion. Protected files are never served publicly — they are accessible only to you and authorized course faculty.</p>
+          <h2>Your Rights</h2>
+          <p>You may ask your course coordinator or department administrator to update or remove your optional reference photo at any time.</p>
+          <div class="portal-cta-row">
+            <a href="{% url 'student_portal' %}" class="btn btn-primary btn-sm">Back to Student Portal</a>
+          </div>
+        </div>
+      </article>
+    </main>
+  </body>
+</html>

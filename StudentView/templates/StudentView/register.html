@@ -127,6 +127,11 @@
               <div class="selfie-status" data-selfie-status role="status" aria-live="polite"></div>
             </div>
 
+            <label class="checkbox-row" style="margin-top:12px;">
+              <input type="checkbox" name="privacy_consent" required />
+              <span>I agree to the optional photo and attendance data handling described in the <a href="{% url 'privacy_notice' %}" target="_blank" rel="noopener">Privacy Notice</a>.</span>
+            </label>
+
             <div class="auth-submit-row">
               <button type="submit" class="btn btn-gold w-full">Create Student Account</button>
             </div>
