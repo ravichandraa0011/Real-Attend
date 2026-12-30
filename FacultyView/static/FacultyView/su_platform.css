@@ -4037,6 +4037,7 @@ tr.alert-warning td:first-child { box-shadow: inset 3px 0 0 #F59E0B; }
 .flex-1 { flex: 1; }
 .items-center { align-items: center; }
 .items-start { align-items: flex-start; }
+.items-end { align-items: flex-end; }
 .justify-between { justify-content: space-between; }
 .justify-center { justify-content: center; }
 .justify-end { justify-content: flex-end; }

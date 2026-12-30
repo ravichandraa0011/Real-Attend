@@ -512,15 +512,18 @@ def history_view(request):
     session_rows = []
     trend_points = []
     total_pct_sum = 0.0
+    counted_sessions = 0
     total_flagged = 0
 
     for s in sessions:
         s.check_auto_expire()
         eligible = cohort_counts.get((s.course.branch_id, s.course.year_id, s.course.section_id), 0)
-        pct = min(100.0, round((s.records_count / eligible) * 100, 1)) if eligible else 0.0
+        pct = min(100.0, round((s.records_count / eligible) * 100, 1)) if eligible else None
         flagged = s.flagged_total
         total_flagged += flagged
-        total_pct_sum += pct
+        if eligible > 0 and pct is not None:
+            total_pct_sum += pct
+            counted_sessions += 1
         session_rows.append(
             {
                 "session": s,
@@ -528,14 +531,14 @@ def history_view(request):
                 "present": s.records_count,
                 "absent": max(0, eligible - s.records_count),
                 "percentage": pct,
-                "bar_width": min(100.0, pct),
+                "bar_width": min(100.0, pct) if pct is not None else 0.0,
                 "flagged": flagged,
             }
         )
 
-    avg_rate = round(total_pct_sum / len(session_rows), 1) if session_rows else 0.0
+    avg_rate = round(total_pct_sum / counted_sessions, 1) if counted_sessions else 0.0
 
-    for row in reversed(session_rows[:10]):
+    for row in reversed([r for r in session_rows if r["eligible"] > 0][:10]):
         s = row["session"]
         trend_points.append(
             {
@@ -1332,7 +1335,9 @@ def leaves_view(request):
             if not allowed:
                 return custom_403(request, None)
 
-        if decision in (LeaveRequest.STATUS_APPROVED, LeaveRequest.STATUS_REJECTED):
+        if decision == LeaveRequest.STATUS_REJECTED and not review_note:
+            error = "Please enter a reason before rejecting this Leave / OD request."
+        elif decision in (LeaveRequest.STATUS_APPROVED, LeaveRequest.STATUS_REJECTED):
             lr.status = decision
             lr.reviewed_by = request.user.username
             lr.review_note = review_note
@@ -1349,7 +1354,10 @@ def leaves_view(request):
                         "marked_by": f"od:{request.user.username}",
                     },
                 )
-            log_audit(request, f"leave.{decision}", lr.student.s_roll, f"{lr.get_category_display()} — {lr.leave_date}")
+            detail = f"{lr.get_category_display()} — {lr.leave_date}"
+            if review_note:
+                detail += f" | Reason: {review_note}"
+            log_audit(request, f"leave.{decision}", lr.student.s_roll, detail)
             notice = f"Marked {lr.student.s_roll} request as {decision}."
 
     status_filter = request.GET.get("status", "")

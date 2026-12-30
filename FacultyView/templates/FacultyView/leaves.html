@@ -16,6 +16,9 @@
   {% if notice %}
     <div class="alert alert-success">{{ notice }}</div>
   {% endif %}
+  {% if error %}
+    <div class="state-error-banner" role="alert">{{ error }}</div>
+  {% endif %}
 
   <section class="kpi-grid-3">
     <div class="kpi-card">
@@ -90,22 +93,25 @@
                   <div class="student-meta">by {{ lr.reviewed_by }}</div>
                 {% endif %}
               </td>
-              <td style="text-align:right; white-space:nowrap;">
+              <td class="text-right">
                 {% if lr.status == "pending" %}
-                  <form method="POST" style="display:inline;">
-                    {% csrf_token %}
-                    <input type="hidden" name="leave_id" value="{{ lr.id }}" />
-                    <input type="hidden" name="decision" value="approved" />
-                    <button type="submit" class="btn btn-success-soft btn-sm">Approve</button>
-                  </form>
-                  <form method="POST" style="display:inline;">
-                    {% csrf_token %}
-                    <input type="hidden" name="leave_id" value="{{ lr.id }}" />
-                    <input type="hidden" name="decision" value="rejected" />
-                    <button type="submit" class="btn btn-danger-outline btn-sm">Reject</button>
-                  </form>
+                  <div class="d-flex flex-col gap-2 items-end">
+                    <form method="POST" class="d-inline-flex gap-1">
+                      {% csrf_token %}
+                      <input type="hidden" name="leave_id" value="{{ lr.id }}" />
+                      <input type="hidden" name="decision" value="approved" />
+                      <button type="submit" class="btn btn-success-soft btn-sm">Approve</button>
+                    </form>
+                    <form method="POST" class="d-flex gap-1 items-center flex-wrap justify-end">
+                      {% csrf_token %}
+                      <input type="hidden" name="leave_id" value="{{ lr.id }}" />
+                      <input type="hidden" name="decision" value="rejected" />
+                      <input type="text" name="review_note" class="min-w-160" placeholder="Reject reason (required)" aria-label="Reason for rejecting {{ lr.student.s_roll }}" required />
+                      <button type="submit" class="btn btn-danger-outline btn-sm">Reject</button>
+                    </form>
+                  </div>
                 {% else %}
-                  <span class="student-meta">Reviewed</span>
+                  <span class="student-meta">Reviewed{% if lr.review_note %}: {{ lr.review_note }}{% endif %}</span>
                 {% endif %}
               </td>
             </tr>

@@ -1423,3 +1423,62 @@ class HardenedAttendancePlatformTests(TestCase):
         r_my = self.client.get(reverse("my_attendance"))
         self.assertEqual(r_my.status_code, 200)
         self.assertContains(r_my, "You are on track")
+
+    def test_phase5_history_excludes_zero_enrolled_and_leave_reject_requires_reason(self):
+        from datetime import date
+        from FacultyView.models import AuditLog, Branch, Course, LeaveRequest, Section, Year
+
+        self.client.force_login(self.faculty)
+
+        # Mark 2/2 present (100%) on the main session
+        AttendanceRecord.objects.create(session=self.session, student=self.s1, status=AttendanceRecord.STATUS_PRESENT)
+        AttendanceRecord.objects.create(session=self.session, student=self.s2, status=AttendanceRecord.STATUS_PRESENT)
+
+        # Add a 0-enrolled course session — must show "No roster" and NOT drag avg_rate below 100.0%
+        empty_branch = Branch.objects.create(code="CVL", name="Civil")
+        empty_year = Year.objects.create(year=2)
+        empty_section = Section.objects.create(section="Q")
+        empty_course = Course.objects.create(
+            code="22CV21",
+            name="Surveying Empty",
+            faculty=self.faculty,
+            faculty_name="Prof. Civil",
+            branch=empty_branch,
+            year=empty_year,
+            section=empty_section,
+        )
+        AttendanceSession.objects.create(course=empty_course, room="LH-501")
+
+        r_hist = self.client.get(reverse("history_view"))
+        self.assertEqual(r_hist.status_code, 200)
+        self.assertContains(r_hist, "No roster")
+        self.assertContains(r_hist, "row-menu-btn")
+        self.assertEqual(r_hist.context["avg_rate"], 100.0)
+
+        # Rejecting Leave/OD without review_note must keep status pending
+        lr = LeaveRequest.objects.create(
+            student=self.s1,
+            session=self.session,
+            category="od_event",
+            leave_date=date.today(),
+            reason="Hackathon participation",
+        )
+        r_bad = self.client.post(
+            reverse("leaves_view"),
+            {"leave_id": str(lr.id), "decision": LeaveRequest.STATUS_REJECTED, "review_note": ""},
+        )
+        self.assertEqual(r_bad.status_code, 200)
+        self.assertContains(r_bad, "Please enter a reason")
+        lr.refresh_from_db()
+        self.assertEqual(lr.status, LeaveRequest.STATUS_PENDING)
+
+        # Rejecting with review_note succeeds and logs to AuditLog
+        r_ok = self.client.post(
+            reverse("leaves_view"),
+            {"leave_id": str(lr.id), "decision": LeaveRequest.STATUS_REJECTED, "review_note": "Event letter missing"},
+        )
+        self.assertEqual(r_ok.status_code, 200)
+        lr.refresh_from_db()
+        self.assertEqual(lr.status, LeaveRequest.STATUS_REJECTED)
+        self.assertEqual(lr.review_note, "Event letter missing")
+        self.assertTrue(AuditLog.objects.filter(action="leave.rejected", details__icontains="Event letter missing").exists())

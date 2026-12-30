@@ -32,7 +32,7 @@
       <div class="kpi-label">Average Attendance</div>
       <div class="kpi-value {% if avg_rate >= 75 %}success{% else %}warning{% endif %}">{{ avg_rate }}%</div>
       <div class="progress-track">
-        <div class="progress-fill {% if avg_rate < 60 %}danger{% elif avg_rate < 75 %}warning{% endif %}" data-width="{{ avg_rate }}"></div>
+        <div class="progress-fill {% if avg_rate < 75 %}warning{% endif %}" data-width="{{ avg_rate }}"></div>
       </div>
     </div>
     <div class="kpi-card">
@@ -103,10 +103,14 @@
                 {% endif %}
               </td>
               <td>
-                <div style="font-weight:700;" class="tabular">{{ row.present }}/{{ row.eligible }} ({{ row.percentage }}%)</div>
-                <div class="progress-track history-progress-track">
-                  <div class="progress-fill {% if row.percentage < 60 %}danger{% elif row.percentage < 75 %}warning{% endif %}" data-width="{{ row.bar_width }}"></div>
-                </div>
+                {% if row.eligible == 0 %}
+                  <span class="no-roster-pill">No roster</span>
+                {% else %}
+                  <div class="tabular fw-700{% if row.percentage < attendance_min_threshold %} rate-amber{% endif %}">{{ row.present }}/{{ row.eligible }} ({{ row.percentage }}%)</div>
+                  <div class="progress-track history-progress-track">
+                    <div class="progress-fill {% if row.percentage < attendance_min_threshold %}warning{% endif %}" data-width="{{ row.bar_width }}"></div>
+                  </div>
+                {% endif %}
               </td>
               <td>
                 {% if row.flagged > 0 %}
@@ -119,13 +123,18 @@
                   <span class="student-meta">Clean</span>
                 {% endif %}
               </td>
-              <td style="text-align:right; white-space:nowrap;">
-                <a href="{% url 'faculty_view' %}?session={{ row.session.id }}" class="btn btn-outline btn-sm">Open</a>
-                <a href="{% url 'api_export_csv' row.session.id %}" class="btn btn-outline btn-sm">CSV</a>
-                <a href="{% url 'api_export_xlsx' row.session.id %}" class="btn btn-outline btn-sm">XLSX</a>
-                <a href="{% url 'api_export_pdf' row.session.id %}" class="btn btn-outline btn-sm">PDF</a>
-                <a href="{% url 'session_report' row.session.id %}" class="btn btn-outline btn-sm" target="_blank" rel="noopener">Print</a>
-                <button type="button" class="btn btn-danger-outline btn-sm" data-delete-session="{{ row.session.id }}">Delete</button>
+              <td class="text-right">
+                <div class="row-menu-wrap">
+                  <button type="button" class="row-menu-btn" aria-haspopup="menu" aria-expanded="false" aria-label="Session actions for {{ row.session.course.code }}">&hellip;</button>
+                  <div class="row-menu-pop" role="menu">
+                    <a href="{% url 'faculty_view' %}?session={{ row.session.id }}" class="row-menu-item" role="menuitem">Open Session</a>
+                    <a href="{% url 'api_export_csv' row.session.id %}" class="row-menu-item" role="menuitem">Export CSV</a>
+                    <a href="{% url 'api_export_xlsx' row.session.id %}" class="row-menu-item" role="menuitem">Export XLSX</a>
+                    <a href="{% url 'api_export_pdf' row.session.id %}" class="row-menu-item" role="menuitem">Export PDF</a>
+                    <a href="{% url 'session_report' row.session.id %}" class="row-menu-item" role="menuitem" target="_blank" rel="noopener">Print Report</a>
+                    <button type="button" class="row-menu-item danger" role="menuitem" data-delete-session="{{ row.session.id }}">Delete Session</button>
+                  </div>
+                </div>
               </td>
             </tr>
           {% empty %}
@@ -141,5 +150,5 @@
 
 {% block extra_js %}
 {{ trend_points|json_script:"historyTrendJson" }}
-<script src="{% static 'FacultyView/js/history.js' %}?v=1.1" defer></script>
+<script src="{% static 'FacultyView/js/history.js' %}?v=1.2" defer></script>
 {% endblock %}

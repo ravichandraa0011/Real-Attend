@@ -142,4 +142,28 @@
       });
     });
   });
+  // Row overflow menu (accessible without hover, keyboard-operable)
+  function closeAllRowMenus() {
+    document.querySelectorAll(".row-menu-pop.open").forEach((m) => m.classList.remove("open"));
+    document.querySelectorAll(".row-menu-btn[aria-expanded='true']").forEach((b) => b.setAttribute("aria-expanded", "false"));
+  }
+  document.addEventListener("click", (e) => {
+    const btn = e.target.closest(".row-menu-btn");
+    if (btn) {
+      e.stopPropagation();
+      const pop = btn.nextElementSibling;
+      const willOpen = pop && !pop.classList.contains("open");
+      closeAllRowMenus();
+      if (willOpen) {
+        pop.classList.add("open");
+        btn.setAttribute("aria-expanded", "true");
+        pop.querySelector("a, button")?.focus();
+      }
+      return;
+    }
+    if (!e.target.closest(".row-menu-pop")) closeAllRowMenus();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") closeAllRowMenus();
+  });
 })();
