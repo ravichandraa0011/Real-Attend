@@ -80,8 +80,8 @@
         </defs>
         ${gridLines}
         <line x1="${PL}" y1="${threshY}" x2="${W - PR}" y2="${threshY}" stroke="var(--su-gold)" stroke-width="1.5" stroke-dasharray="5 5" stroke-opacity="0.8" />
-        <rect x="${PL + 4}" y="${Number(threshY) - 18}" width="72" height="16" rx="4" fill="var(--su-navy)" fill-opacity="0.92" stroke="var(--su-gold)" stroke-opacity="0.55" />
-        <text x="${PL + 40}" y="${Number(threshY) - 6.5}" text-anchor="middle" fill="#FDE68A" font-size="10" font-weight="700">${THRESHOLD}% Target</text>
+        <rect x="${PL + 4}" y="${Number(threshY) + 5}" width="72" height="16" rx="4" fill="var(--su-navy)" fill-opacity="0.92" stroke="var(--su-gold)" stroke-opacity="0.55" />
+        <text x="${PL + 40}" y="${Number(threshY) + 16.5}" text-anchor="middle" fill="#FDE68A" font-size="10" font-weight="700">${THRESHOLD}% Target</text>
         <path d="${areaD}" fill="url(#suAreaGrad)" />
         <path d="${lineD}" fill="none" stroke="var(--su-gold)" stroke-width="3" stroke-linecap="round" />
         ${nodes}
