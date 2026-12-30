@@ -88,6 +88,8 @@
       .receipt-link:active { transform: scale(0.97); }
       .receipt-link:focus-visible { outline: 2px solid #DFA839; outline-offset: 2px; }
       .receipt-foot { text-align: center; margin-top: 16px; font-size: 12px; color: var(--muted); }
+      .receipt-actions { text-align: center; display: flex; flex-direction: column; gap: 2px; align-items: center; }
+      .receipt-link-muted { margin-top: 4px; font-weight: 600; color: var(--muted); }
     </style>
   </head>
   <body>
@@ -120,9 +122,9 @@
         {% else %}
           <div class="receipt-note">{{ ui_strings.receipt_saved_note }}</div>
         {% endif %}
-        <div style="text-align:center; display:flex; flex-direction:column; gap:2px; align-items:center;">
+        <div class="receipt-actions">
           <a href="{% url 'my_attendance' %}" class="receipt-link">View my overall attendance &rarr;</a>
-          <a href="{% url 'qr_scanner' %}" class="receipt-link" style="margin-top:4px; font-weight:600; color:var(--muted);">Scan another QR &bull; Student Portal</a>
+          <a href="{% url 'qr_scanner' %}" class="receipt-link receipt-link-muted">Scan another QR &bull; Student Portal</a>
         </div>
       </div>
     </article>
