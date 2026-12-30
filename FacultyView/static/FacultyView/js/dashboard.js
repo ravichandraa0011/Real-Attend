@@ -547,7 +547,7 @@
       bulkConfirmDesc.textContent = meta.desc;
       submitBulkBtn.textContent = meta.btn;
       submitBulkBtn.className = "btn " + (meta.danger ? "btn-danger-outline" : "btn-primary");
-      bulkReasonWrap.style.display = meta.needsReason ? "block" : "none";
+      bulkReasonWrap.hidden = !meta.needsReason;
       bulkReasonInput.value = "";
       bulkConfirmModal?.classList.add("open");
       if (meta.needsReason) bulkReasonInput.focus();
