@@ -82,18 +82,20 @@
       .manual-box button:hover { background: #F0BC4F; }
       .manual-box button:active { transform: scale(0.96); }
       .manual-box button:focus-visible { outline: 2px solid #FFFFFF; outline-offset: 2px; }
+      .scanner-nav { display: flex; gap: 8px; }
+      .scanner-heading { margin: 0; font-size: 20px; font-weight: 800; letter-spacing: -0.02em; text-align: center; }
     </style>
   </head>
   <body class="scanner-dark has-student-bottom-nav">
     <header>
       <strong>{{ institution_name }} — QR Scanner</strong>
-      <div style="display:flex; gap:8px;">
+      <div class="scanner-nav">
         <a href="{% url 'student_portal' %}">Student Hub</a>
         <a href="{% url 'my_attendance' %}">My Attendance</a>
       </div>
     </header>
     <main>
-      <h1 style="margin:0; font-size:20px; font-weight:800; letter-spacing:-0.02em; text-align:center;">{{ ui_strings.scanner_heading }}</h1>
+      <h1 class="scanner-heading">{{ ui_strings.scanner_heading }}</h1>
       <div class="scanner-frame">
         <video id="cam" playsinline muted></video>
         <div class="reticle"><div class="scan-beam" aria-hidden="true"></div></div>
