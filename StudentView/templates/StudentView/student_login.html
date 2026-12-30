@@ -91,6 +91,7 @@
           </div>
           <button type="submit" class="submit-btn" id="stuLoginBtn">Sign In</button>
         </form>
+        <div class="alt" style="margin-top:10px;"><a href="{% url 'password_reset' %}">Forgot password?</a></div>
         <div class="alt">New student? <a href="{% url 'student_register' %}">Register with photo &rarr;</a></div>
         <div class="alt" style="margin-top:8px;"><a href="{% url 'student_portal' %}">Student Hub</a> &bull; <a href="{% url 'qr_scanner' %}">Scan QR</a> &bull; <a href="{% url 'login' %}">Faculty Login</a></div>
         {% if demo_mode %}
