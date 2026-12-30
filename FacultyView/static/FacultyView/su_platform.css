@@ -4112,5 +4112,13 @@ tr.alert-warning td:first-child { box-shadow: inset 3px 0 0 #F59E0B; }
   line-height: 1.5;
   color: var(--su-ink-secondary);
 }
+.auth-center-main { align-items: center; min-height: 100vh; }
+.auth-center-card { width: 100%; max-width: 440px; }
+.auth-center-body { padding: 28px; }
+.auth-center-body-lg { padding: 32px 28px; }
+.check-title-text { font-weight: 700; font-size: 14px; }
+.checklist-heading { margin: 0; font-size: 24px; letter-spacing: -0.025em; color: var(--su-ink); }
+.checklist-sub { margin: 6px 0 0; font-size: 14px; color: var(--su-muted); }
+.underline-bold { text-decoration: underline; font-weight: 700; }
 .overflow-x-auto { overflow-x: auto; }
 
