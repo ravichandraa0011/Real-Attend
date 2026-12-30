@@ -1,6 +1,21 @@
 from django.contrib import admin
 
-from .models import AttendanceRecord, AttendanceSession, AuditLog, Branch, Course, FacultyApplication, InterventionNote, LeaveRequest, Section, Student, Year
+from .models import (
+    AcademicTerm,
+    AttendanceRecord,
+    AttendanceSession,
+    AuditLog,
+    Branch,
+    Course,
+    FacultyApplication,
+    Holiday,
+    InterventionNote,
+    LeaveRequest,
+    Section,
+    Student,
+    TimetableSlot,
+    Year,
+)
 
 admin.site.site_header = "Sharnbasva University — Attendance Admin"
 admin.site.site_title = "SU Attendance Administration"
@@ -32,9 +47,30 @@ class StudentAdmin(admin.ModelAdmin):
 
 @admin.register(Course)
 class CourseAdmin(admin.ModelAdmin):
-    list_display = ("code", "name", "faculty_name", "branch", "year", "section", "credits")
-    list_filter = ("branch", "year", "section")
+    list_display = ("code", "name", "faculty_name", "term", "min_percent", "branch", "year", "section", "credits")
+    list_filter = ("term", "branch", "year", "section")
     search_fields = ("code", "name", "faculty_name")
+
+
+@admin.register(AcademicTerm)
+class AcademicTermAdmin(admin.ModelAdmin):
+    list_display = ("code", "name", "start_date", "end_date", "is_current")
+    list_filter = ("is_current",)
+    search_fields = ("code", "name")
+
+
+@admin.register(TimetableSlot)
+class TimetableSlotAdmin(admin.ModelAdmin):
+    list_display = ("course", "day_of_week", "start_time", "end_time", "room")
+    list_filter = ("day_of_week", "course__branch")
+    search_fields = ("course__code", "room")
+
+
+@admin.register(Holiday)
+class HolidayAdmin(admin.ModelAdmin):
+    list_display = ("date", "name", "term", "is_university_wide")
+    list_filter = ("is_university_wide", "term")
+    search_fields = ("name",)
 
 
 @admin.register(AttendanceSession)

@@ -1,0 +1,207 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Schedule &amp; Holidays — {{ institution_name }}{% endblock %}
+
+{% block content %}
+  <div class="page-header">
+    <div class="page-title-group">
+      <h1>Academic Schedule &amp; Holidays</h1>
+      <p class="page-subtitle">Manage semesters, weekly timetable slots, and university holidays that guard live attendance sessions.</p>
+    </div>
+    {% if today_holiday %}
+      <span class="status-badge sb-late">
+        <span>Holiday today: {{ today_holiday.name }}</span>
+      </span>
+    {% endif %}
+  </div>
+
+  {% if notice %}<div class="alert alert-success">{{ notice }}</div>{% endif %}
+  {% if error %}<div class="alert alert-error">{{ error }}</div>{% endif %}
+
+  <section class="kpi-grid-3">
+    <div class="kpi-card">
+      <div class="kpi-label">Active Semester</div>
+      <div class="kpi-value" style="font-size:20px;">{% if current_term %}{{ current_term.code }}{% else %}Unset{% endif %}</div>
+      <div class="kpi-meta">{% if current_term %}{{ current_term.name }}{% else %}Create an academic term below{% endif %}</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Weekly Timetable Slots</div>
+      <div class="kpi-value">{{ slots|length }}</div>
+      <div class="kpi-meta">scheduled lectures &amp; labs</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Upcoming Holidays</div>
+      <div class="kpi-value warning">{{ holidays|length }}</div>
+      <div class="kpi-meta">university-wide calendar</div>
+    </div>
+  </section>
+
+  <div class="split-58-42">
+    <!-- Weekly Timetable -->
+    <section class="panel">
+      <div class="panel-header">
+        <h2 class="panel-title">Weekly Timetable</h2>
+      </div>
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Weekly timetable">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Day</th>
+              <th>Time</th>
+              <th>Course</th>
+              <th>Room</th>
+              <th style="text-align:right;">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for slot in slots %}
+              <tr>
+                <td style="font-weight:700;">{{ slot.get_day_of_week_display }}</td>
+                <td class="mono student-meta">{{ slot.start_time|time:"H:i" }}–{{ slot.end_time|time:"H:i" }}</td>
+                <td>
+                  <div class="mono" style="font-weight:700;">{{ slot.course.code }}</div>
+                  <div class="student-meta">{{ slot.course.name }} ({{ slot.course.min_percent }}% min)</div>
+                </td>
+                <td>{{ slot.room }}</td>
+                <td style="text-align:right; white-space:nowrap;">
+                  <form method="POST" style="display:inline;" data-confirm-submit="Remove this timetable slot?">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="delete_slot" />
+                    <input type="hidden" name="slot_id" value="{{ slot.id }}" />
+                    <button type="submit" class="btn btn-danger-outline btn-sm">Remove</button>
+                  </form>
+                </td>
+              </tr>
+            {% empty %}
+              <tr><td colspan="5" style="text-align:center; padding:28px; color:var(--su-muted);">No timetable slots added yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <div class="panel-body" style="border-top:1px solid var(--su-border);">
+        <form method="POST">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="add_slot" />
+          <div class="form-grid">
+            <div class="field">
+              <label for="slot_course">Course</label>
+              <select id="slot_course" name="course_id" required>
+                {% for c in courses %}<option value="{{ c.id }}">{{ c.code }} — {{ c.name }}</option>{% endfor %}
+              </select>
+            </div>
+            <div class="field">
+              <label for="slot_day">Day</label>
+              <select id="slot_day" name="day_of_week" required>
+                {% for val, lbl in day_choices %}<option value="{{ val }}">{{ lbl }}</option>{% endfor %}
+              </select>
+            </div>
+          </div>
+          <div class="form-grid-3">
+            <div class="field">
+              <label for="slot_start">Start</label>
+              <input type="time" id="slot_start" name="start_time" value="09:00" required />
+            </div>
+            <div class="field">
+              <label for="slot_end">End</label>
+              <input type="time" id="slot_end" name="end_time" value="09:50" required />
+            </div>
+            <div class="field">
+              <label for="slot_room">Room</label>
+              <input type="text" id="slot_room" name="room" value="LH-204" required />
+            </div>
+          </div>
+          <button type="submit" class="btn btn-primary btn-sm">Add Timetable Slot</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- Academic Terms & Holidays -->
+    <div style="display:flex; flex-direction:column; gap:20px;">
+      <section class="panel">
+        <div class="panel-header">
+          <h2 class="panel-title">University Holidays</h2>
+        </div>
+        <div class="table-scroll" tabindex="0" role="region" aria-label="University holidays">
+          <table class="data-table">
+            <thead><tr><th>Date</th><th>Holiday</th><th style="text-align:right;">Action</th></tr></thead>
+            <tbody>
+              {% for h in holidays %}
+                <tr>
+                  <td class="mono" style="white-space:nowrap;">{{ h.date|date:"d M Y" }}</td>
+                  <td style="font-weight:600;">{{ h.name }}</td>
+                  <td style="text-align:right;">
+                    {% if request.user.is_superuser %}
+                      <form method="POST" style="display:inline;" data-confirm-submit="Delete holiday {{ h.name }}?">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="delete_holiday" />
+                        <input type="hidden" name="holiday_id" value="{{ h.id }}" />
+                        <button type="submit" class="btn btn-danger-outline btn-sm">Remove</button>
+                      </form>
+                    {% else %}
+                      <span class="student-meta">Admin</span>
+                    {% endif %}
+                  </td>
+                </tr>
+              {% empty %}
+                <tr><td colspan="3" style="text-align:center; padding:24px; color:var(--su-muted);">No holidays recorded.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% if request.user.is_superuser %}
+          <div class="panel-body" style="border-top:1px solid var(--su-border);">
+            <form method="POST">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="add_holiday" />
+              <div class="form-grid">
+                <div class="field">
+                  <label for="hol_date">Date</label>
+                  <input type="date" id="hol_date" name="date" required />
+                </div>
+                <div class="field">
+                  <label for="hol_name">Holiday Name</label>
+                  <input type="text" id="hol_name" name="name" placeholder="e.g., Independence Day" required />
+                </div>
+              </div>
+              <button type="submit" class="btn btn-gold btn-sm">Add Holiday</button>
+            </form>
+          </div>
+        {% endif %}
+      </section>
+
+      {% if request.user.is_superuser %}
+        <section class="panel">
+          <div class="panel-header"><h2 class="panel-title">Academic Terms</h2></div>
+          <div class="panel-body">
+            {% for t in terms %}
+              <div style="display:flex; justify-content:space-between; align-items:center; padding:8px 0; border-bottom:1px dashed var(--su-border);">
+                <div>
+                  <strong class="mono">{{ t.code }}</strong> &mdash; {{ t.name }}
+                  <div class="student-meta mono">{{ t.start_date|date:"d M Y" }} to {{ t.end_date|date:"d M Y" }}</div>
+                </div>
+                {% if t.is_current %}{% include "includes/status_badge.html" with status="live" label="Current" %}{% endif %}
+              </div>
+            {% empty %}
+              <p class="student-meta" style="margin:0 0 12px;">No academic terms yet.</p>
+            {% endfor %}
+            <form method="POST" style="margin-top:14px;">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="add_term" />
+              <div class="form-grid">
+                <div class="field"><label for="term_code">Code</label><input type="text" id="term_code" name="code" placeholder="2027-EVEN" required /></div>
+                <div class="field"><label for="term_name">Name</label><input type="text" id="term_name" name="name" placeholder="Even Sem 2026-27" required /></div>
+              </div>
+              <div class="form-grid">
+                <div class="field"><label for="term_start">Start</label><input type="date" id="term_start" name="start_date" required /></div>
+                <div class="field"><label for="term_end">End</label><input type="date" id="term_end" name="end_date" required /></div>
+              </div>
+              <label class="checkbox-row"><input type="checkbox" name="is_current" checked /> Set as current semester</label>
+              <button type="submit" class="btn btn-primary btn-sm" style="margin-top:8px;">Save Term</button>
+            </form>
+          </div>
+        </section>
+      {% endif %}
+    </div>
+  </div>
+{% endblock %}

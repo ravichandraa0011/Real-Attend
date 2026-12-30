@@ -116,6 +116,25 @@ class Student(models.Model):
         return f"{self.full_name} ({self.s_roll})"
 
 
+class AcademicTerm(models.Model):
+    code = models.CharField(max_length=24, unique=True)  # e.g., 2026-ODD
+    name = models.CharField(max_length=100)  # e.g., Odd Semester 2026-27
+    start_date = models.DateField()
+    end_date = models.DateField()
+    is_current = models.BooleanField(default=False, db_index=True)
+
+    class Meta:
+        ordering = ["-start_date"]
+
+    def save(self, *args, **kwargs):
+        super().save(*args, **kwargs)
+        if self.is_current:
+            AcademicTerm.objects.exclude(pk=self.pk).filter(is_current=True).update(is_current=False)
+
+    def __str__(self) -> str:
+        return f"{self.code} — {self.name}"
+
+
 class Course(models.Model):
     code = models.CharField(max_length=20, unique=True)
     name = models.CharField(max_length=140)
@@ -127,10 +146,18 @@ class Course(models.Model):
         on_delete=models.SET_NULL,
         related_name="owned_courses",
     )
+    term = models.ForeignKey(
+        AcademicTerm,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="courses",
+    )
     branch = models.ForeignKey(Branch, on_delete=models.CASCADE, related_name="courses")
     year = models.ForeignKey(Year, on_delete=models.CASCADE, related_name="courses")
     section = models.ForeignKey(Section, on_delete=models.CASCADE, related_name="courses")
     credits = models.PositiveSmallIntegerField(default=3)
+    min_percent = models.PositiveSmallIntegerField(default=75)
     excused_counts_as_present = models.BooleanField(default=True)
 
     class Meta:
@@ -512,3 +539,42 @@ class InterventionNote(models.Model):
 
     def __str__(self) -> str:
         return f"{self.student.s_roll} — {self.get_channel_display()} ({self.created_at:%d %b})"
+
+
+class TimetableSlot(models.Model):
+    DAY_CHOICES = [
+        (0, "Monday"),
+        (1, "Tuesday"),
+        (2, "Wednesday"),
+        (3, "Thursday"),
+        (4, "Friday"),
+        (5, "Saturday"),
+    ]
+
+    course = models.ForeignKey(Course, on_delete=models.CASCADE, related_name="timetable_slots")
+    day_of_week = models.PositiveSmallIntegerField(choices=DAY_CHOICES, db_index=True)
+    start_time = models.TimeField()
+    end_time = models.TimeField()
+    room = models.CharField(max_length=40, default="LH-204")
+
+    class Meta:
+        ordering = ["day_of_week", "start_time"]
+        unique_together = ("course", "day_of_week", "start_time")
+
+    def __str__(self) -> str:
+        return f"{self.course.code} — {self.get_day_of_week_display()} {self.start_time:%H:%M}-{self.end_time:%H:%M}"
+
+
+class Holiday(models.Model):
+    date = models.DateField(unique=True, db_index=True)
+    name = models.CharField(max_length=120)
+    term = models.ForeignKey(
+        AcademicTerm, null=True, blank=True, on_delete=models.SET_NULL, related_name="holidays"
+    )
+    is_university_wide = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["date"]
+
+    def __str__(self) -> str:
+        return f"{self.date:%Y-%m-%d} — {self.name}"

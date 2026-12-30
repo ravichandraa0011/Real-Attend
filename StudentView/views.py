@@ -472,7 +472,7 @@ def student_checkin(request, token: str):
                             attach_device_cookie(resp, cookie_val)
                         return resp
 
-    pin_len = len(session.pin_code) if session.pin_code in (None, "") is False and len(session.pin_code) in (4, 6) else 4
+    pin_len = len(session.pin_code) if session.pin_code and len(session.pin_code) in (4, 6) else 4
     resp = render(
         request,
         "StudentView/checkin.html",
@@ -598,7 +598,8 @@ def my_attendance(request):
             if not c.excused_counts_as_present:
                 rec_qs = rec_qs.exclude(status=AttendanceRecord.STATUS_EXCUSED)
             attended = rec_qs.count()
-            plan = attendance_recovery_plan(attended, held, threshold)
+            course_threshold = c.min_percent or threshold
+            plan = attendance_recovery_plan(attended, held, course_threshold)
             if held == 0:
                 plan["percentage"] = 0.0
             total_held += held
