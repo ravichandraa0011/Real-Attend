@@ -42,33 +42,55 @@
           </div>
         </a>
 
-        <!-- Center Pill Dock (5 Primary Workspaces + More Menu + Sliding Thumb) -->
+        <!-- Center Pill Dock (5 Primary Workspaces: Live, Classes, Students, Requests, Settings) -->
         <nav class="unav-dock" aria-label="Primary navigation">
-          <a href="{% url 'faculty_view' %}" class="unav-link {% if active_nav == 'dashboard' %}active{% endif %}">Live</a>
-          <a href="{% url 'history_view' %}" class="unav-link {% if active_nav == 'history' %}active{% endif %}">History</a>
-          <a href="{% url 'analytics_view' %}" class="unav-link {% if active_nav == 'analytics' %}active{% endif %}">Analytics</a>
-          <a href="{% url 'alerts_view' %}" class="unav-link {% if active_nav == 'alerts' %}active{% endif %}">Alerts</a>
-          <a href="{% url 'roster_view' %}" class="unav-link {% if active_nav == 'roster' %}active{% endif %}">Roster</a>
+          <a href="{% url 'faculty_view' %}" class="unav-link {% if active_nav == 'dashboard' %}active{% endif %}"{% if active_nav == 'dashboard' %} aria-current="page"{% endif %}>Live</a>
 
-          <div class="unav-menu-wrap" id="moreMenuWrap">
+          <div class="unav-menu-wrap" id="classesMenuWrap">
             <button
               type="button"
-              class="unav-link unav-more-btn {% if active_nav == 'leaves' or active_nav == 'audit' or active_nav == 'system' or active_nav == 'approvals' %}active{% endif %}"
-              id="moreMenuBtn"
+              class="unav-link unav-more-btn {% if active_nav == 'history' or active_nav == 'schedule' %}active{% endif %}"
+              id="classesMenuBtn"
               aria-haspopup="true"
               aria-expanded="false"
             >
-              More
+              Classes
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
             </button>
-            <div class="unav-popover" id="morePopover" role="menu">
+            <div class="unav-popover" id="classesPopover" role="menu">
               <a href="{% url 'schedule_view' %}" class="unav-pop-item {% if active_nav == 'schedule' %}active{% endif %}" role="menuitem">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M8 14h2M12 14h2M16 14h2M8 18h2M12 18h2"/></svg>
-                <div><strong>Schedule &amp; Holidays</strong><span>Timetable &amp; academic terms</span></div>
+                <div><strong>Timetable &amp; Holidays</strong><span>Weekly schedule &amp; academic terms</span></div>
               </a>
-              <a href="{% url 'leaves_view' %}" class="unav-pop-item {% if active_nav == 'leaves' %}active{% endif %}" role="menuitem">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M9 16l2 2 4-4"/></svg>
-                <div><strong>Leave / OD</strong><span>Approve student requests</span></div>
+              <a href="{% url 'history_view' %}" class="unav-pop-item {% if active_nav == 'history' %}active{% endif %}" role="menuitem">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+                <div><strong>Session History</strong><span>Past classes, exports &amp; reports</span></div>
+              </a>
+            </div>
+          </div>
+
+          <a href="{% url 'roster_view' %}" class="unav-link {% if active_nav == 'roster' %}active{% endif %}"{% if active_nav == 'roster' %} aria-current="page"{% endif %}>Students</a>
+          <a href="{% url 'leaves_view' %}" class="unav-link {% if active_nav == 'leaves' %}active{% endif %}"{% if active_nav == 'leaves' %} aria-current="page"{% endif %}>Requests</a>
+
+          <div class="unav-menu-wrap" id="settingsMenuWrap">
+            <button
+              type="button"
+              class="unav-link unav-more-btn {% if active_nav == 'analytics' or active_nav == 'alerts' or active_nav == 'audit' or active_nav == 'system' or active_nav == 'approvals' %}active{% endif %}"
+              id="settingsMenuBtn"
+              aria-haspopup="true"
+              aria-expanded="false"
+            >
+              Settings
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+            </button>
+            <div class="unav-popover" id="settingsPopover" role="menu">
+              <a href="{% url 'analytics_view' %}" class="unav-pop-item {% if active_nav == 'analytics' %}active{% endif %}" role="menuitem">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg>
+                <div><strong>Analytics</strong><span>Retention trends &amp; heatmaps</span></div>
+              </a>
+              <a href="{% url 'alerts_view' %}" class="unav-pop-item {% if active_nav == 'alerts' %}active{% endif %}" role="menuitem">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><path d="M12 9v4M12 17h.01"/></svg>
+                <div><strong>Alerts Queue</strong><span>Students below target threshold</span></div>
               </a>
               {% if request.user.is_superuser %}
                 <a href="{% url 'faculty_approvals' %}" class="unav-pop-item {% if active_nav == 'approvals' %}active{% endif %}" role="menuitem">
@@ -76,6 +98,7 @@
                   <div><strong>Faculty Approvals</strong><span>Approve new lecturers</span></div>
                 </a>
               {% endif %}
+              <div class="unav-pop-sep"></div>
               <a href="{% url 'audit_log_view' %}" class="unav-pop-item {% if active_nav == 'audit' %}active{% endif %}" role="menuitem">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>
                 <div><strong>Audit Log</strong><span>Immutable activity trail</span></div>
@@ -118,7 +141,7 @@
                 <a href="{% url 'system_status' %}" class="unav-pop-item compact" role="menuitem">System Health</a>
                 <a href="{% url 'audit_log_view' %}" class="unav-pop-item compact" role="menuitem">Audit Log</a>
                 <div class="unav-pop-sep"></div>
-                <form method="POST" action="{% url 'logout' %}" style="margin:0;">
+                <form method="POST" action="{% url 'logout' %}" class="m-0">
                   {% csrf_token %}
                   <button type="submit" class="unav-pop-item compact danger" role="menuitem">Sign out</button>
                 </form>
@@ -132,21 +155,26 @@
         </div>
       </div>
 
-      <!-- Smooth Mobile Slide-Down Sheet -->
+      <!-- Smooth Mobile Slide-Down Sheet (Full Directory / Settings) -->
       <div class="unav-mobile-sheet" id="mobileNavSheet">
-        <a href="{% url 'faculty_view' %}" class="unav-mob-link {% if active_nav == 'dashboard' %}active{% endif %}">Live Console</a>
-        <a href="{% url 'history_view' %}" class="unav-mob-link {% if active_nav == 'history' %}active{% endif %}">History &amp; Trends</a>
+        <a href="{% url 'faculty_view' %}" class="unav-mob-link {% if active_nav == 'dashboard' %}active{% endif %}">Live</a>
+        <a href="{% url 'schedule_view' %}" class="unav-mob-link {% if active_nav == 'schedule' %}active{% endif %}">Classes &amp; Timetable</a>
+        <a href="{% url 'history_view' %}" class="unav-mob-link {% if active_nav == 'history' %}active{% endif %}">Session History</a>
+        <a href="{% url 'roster_view' %}" class="unav-mob-link {% if active_nav == 'roster' %}active{% endif %}">Students &amp; Roster</a>
+        <a href="{% url 'leaves_view' %}" class="unav-mob-link {% if active_nav == 'leaves' %}active{% endif %}">Requests (Leave / OD)</a>
         <a href="{% url 'analytics_view' %}" class="unav-mob-link {% if active_nav == 'analytics' %}active{% endif %}">Analytics</a>
         <a href="{% url 'alerts_view' %}" class="unav-mob-link {% if active_nav == 'alerts' %}active{% endif %}">Alerts Queue</a>
-        <a href="{% url 'roster_view' %}" class="unav-mob-link {% if active_nav == 'roster' %}active{% endif %}">Roster &amp; Courses</a>
-        <a href="{% url 'schedule_view' %}" class="unav-mob-link {% if active_nav == 'schedule' %}active{% endif %}">Schedule &amp; Holidays</a>
-        <a href="{% url 'leaves_view' %}" class="unav-mob-link {% if active_nav == 'leaves' %}active{% endif %}">Leave / OD</a>
         {% if request.user.is_superuser %}<a href="{% url 'faculty_approvals' %}" class="unav-mob-link {% if active_nav == 'approvals' %}active{% endif %}">Faculty Approvals</a>{% endif %}
         <a href="{% url 'audit_log_view' %}" class="unav-mob-link {% if active_nav == 'audit' %}active{% endif %}">Audit Log</a>
         <a href="{% url 'system_status' %}" class="unav-mob-link {% if active_nav == 'system' %}active{% endif %}">System Health</a>
         <a href="{% url 'student_portal' %}" class="unav-mob-link">Student Portal</a>
       </div>
     </header>
+
+    <div class="offline-banner" id="offlineBanner" role="status" aria-live="polite" hidden>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M1 1l22 22"/><path d="M16.72 11.06A10.94 10.94 0 0119 12.55M5 12.55a10.94 10.94 0 015.17-2.39M10.71 5.05A16 16 0 0122.58 9M1.42 9a15.91 15.91 0 014.7-2.88M8.53 16.11a6 6 0 016.95 0M12 20h.01"/></svg>
+      <span>You are offline. Changes won't save until your connection returns.</span>
+    </div>
 
     <main class="page-container spacious-container" id="mainContent">
       {% block content %}{% endblock %}
@@ -166,17 +194,42 @@
 
     <div class="toast-container" id="toastContainer" aria-live="polite"></div>
 
+    {% if request.user.is_authenticated and request.user.is_staff %}
+      <nav class="mobile-bottom-nav faculty-bottom-nav" aria-label="Mobile faculty navigation">
+        <a href="{% url 'faculty_view' %}" class="mbn-item{% if active_nav == 'dashboard' %} active{% endif %}"{% if active_nav == 'dashboard' %} aria-current="page"{% endif %}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></svg>
+          <span>Live</span>
+        </a>
+        <a href="{% url 'history_view' %}" class="mbn-item{% if active_nav == 'history' or active_nav == 'schedule' %} active{% endif %}"{% if active_nav == 'history' or active_nav == 'schedule' %} aria-current="page"{% endif %}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+          <span>Classes</span>
+        </a>
+        <a href="{% url 'roster_view' %}" class="mbn-item{% if active_nav == 'roster' %} active{% endif %}"{% if active_nav == 'roster' %} aria-current="page"{% endif %}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/></svg>
+          <span>Students</span>
+        </a>
+        <a href="{% url 'leaves_view' %}" class="mbn-item{% if active_nav == 'leaves' %} active{% endif %}"{% if active_nav == 'leaves' %} aria-current="page"{% endif %}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg>
+          <span>Requests</span>
+        </a>
+        <button type="button" class="mbn-item{% if active_nav == 'analytics' or active_nav == 'alerts' or active_nav == 'audit' or active_nav == 'system' or active_nav == 'approvals' %} active{% endif %}" id="mobileBottomSettingsBtn" aria-controls="mobileNavSheet" aria-expanded="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 01-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09a1.65 1.65 0 00-1-1.51 1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09a1.65 1.65 0 001.51-1 1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06a1.65 1.65 0 001.82.33h.09a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82v.09a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
+          <span>Settings</span>
+        </button>
+      </nav>
+    {% endif %}
+
     <!-- Global Ctrl+K Command Palette (instant open/close for keyboard speed) -->
     {% if request.user.is_authenticated and request.user.is_staff %}
       <div class="modal-backdrop modal-instant" id="cmdPaletteModal" role="dialog" aria-modal="true" aria-label="Command Palette">
-        <div class="modal-card modal-card-cmd" style="max-width:560px;">
-          <div style="padding:14px 16px; border-bottom:1px solid var(--su-border); display:flex; align-items:center; gap:10px;">
+        <div class="modal-card modal-card-cmd cmd-modal-card">
+          <div class="cmd-head">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--su-muted)" stroke-width="2.2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
-            <input type="search" id="cmdSearchInput" placeholder="Jump to student USN, course, or action..." autocomplete="off" style="flex:1; border:none; outline:none; font-size:14.5px; background:transparent; color:var(--su-ink);" />
-            <span class="mono" style="font-size:11px; color:var(--su-muted); background:var(--su-surface-subtle); border:1px solid var(--su-border); padding:3px 7px; border-radius:6px;">Esc</span>
+            <input type="search" id="cmdSearchInput" class="cmd-input" placeholder="Jump to student USN, course, or action..." autocomplete="off" />
+            <span class="mono cmd-esc">Esc</span>
           </div>
-          <div id="cmdResults" style="max-height:360px; overflow-y:auto; padding:8px;"></div>
-          <div style="padding:9px 16px; border-top:1px solid var(--su-border); background:var(--su-surface-subtle); display:flex; justify-content:space-between; font-size:11.5px; color:var(--su-muted);">
+          <div id="cmdResults" class="cmd-results"></div>
+          <div class="cmd-foot">
             <span><span class="mono">&uarr;&darr;</span> navigate &bull; <span class="mono">&crarr;</span> open</span>
             <span>Real-Attend Command</span>
           </div>

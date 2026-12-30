@@ -1262,3 +1262,51 @@ class HardenedAttendancePlatformTests(TestCase):
         self.assertFalse(bool(old_rec.verification_photo))
         self.assertTrue(bool(fresh_rec.verification_photo))
         fresh_rec.verification_photo.delete(save=False)
+
+    def test_phase1_app_shell_nav_links_and_bottom_bar(self):
+        # Faculty app shell links & mobile bottom bar
+        self.client.force_login(self.faculty)
+        r = self.client.get(reverse("faculty_view"))
+        self.assertEqual(r.status_code, 200)
+        for label in ("Live", "Classes", "Students", "Requests", "Settings"):
+            self.assertContains(r, label)
+        self.assertContains(r, "faculty-bottom-nav")
+        self.assertContains(r, "offlineBanner")
+        for url_name in (
+            "faculty_view",
+            "schedule_view",
+            "history_view",
+            "roster_view",
+            "leaves_view",
+            "analytics_view",
+            "alerts_view",
+            "audit_log_view",
+            "system_status",
+            "student_portal",
+        ):
+            resp = self.client.get(reverse(url_name))
+            self.assertEqual(resp.status_code, 200, f"{url_name} returned {resp.status_code}")
+
+        # Student app shell mobile bottom bar links
+        self.client.logout()
+        for url_name in ("student_portal", "qr_scanner"):
+            resp = self.client.get(reverse(url_name))
+            self.assertEqual(resp.status_code, 200, f"{url_name} returned {resp.status_code}")
+            self.assertContains(resp, "student-bottom-nav")
+            self.assertContains(resp, "Check in")
+            self.assertContains(resp, "My attendance")
+            self.assertContains(resp, "Requests")
+
+        User = get_user_model()
+        su = self.s1.user or User.objects.create_user(username=self.s1.s_roll, password="TestOnly-Student-1!")
+        if not self.s1.user:
+            self.s1.user = su
+            self.s1.save(update_fields=["user"])
+        self.client.force_login(su)
+        for url_name in ("my_attendance", "submit_leave"):
+            resp = self.client.get(reverse(url_name))
+            self.assertEqual(resp.status_code, 200, f"{url_name} returned {resp.status_code}")
+            self.assertContains(resp, "student-bottom-nav")
+            self.assertContains(resp, "Check in")
+            self.assertContains(resp, "My attendance")
+            self.assertContains(resp, "Requests")

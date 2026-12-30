@@ -137,6 +137,7 @@
         <span><a href="{% url 'login' %}" class="footer-diag-link">Faculty Console</a> &bull; <a href="{% url 'faculty_register' %}" class="footer-diag-link">Faculty Registration</a></span>
       </div>
     </footer>
-    <script src="{% static 'FacultyView/js/app-shell.js' %}?v=1.4" defer></script>
+    {% include "includes/student_bottom_nav.html" with active_student_nav="checkin" %}
+    <script src="{% static 'FacultyView/js/app-shell.js' %}?v=1.5" defer></script>
   </body>
 </html>

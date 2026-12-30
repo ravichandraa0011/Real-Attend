@@ -605,15 +605,32 @@ window.SU.enhanceSelects = function () {
     });
   }
   bindPopover("moreMenuBtn", "morePopover");
+  bindPopover("classesMenuBtn", "classesPopover");
+  bindPopover("settingsMenuBtn", "settingsPopover");
   bindPopover("userMenuBtn", "userPopover");
 
   const mobBtn = document.getElementById("mobileNavBtn");
   const mobSheet = document.getElementById("mobileNavSheet");
-  mobBtn?.addEventListener("click", (e) => {
+  const mobBottomSettings = document.getElementById("mobileBottomSettingsBtn");
+  const toggleMobileSheet = (e) => {
     e.stopPropagation();
     const open = mobSheet?.classList.toggle("open");
-    mobBtn.setAttribute("aria-expanded", String(Boolean(open)));
-  });
+    mobBtn?.setAttribute("aria-expanded", String(Boolean(open)));
+    mobBottomSettings?.setAttribute("aria-expanded", String(Boolean(open)));
+    if (open) window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+  mobBtn?.addEventListener("click", toggleMobileSheet);
+  mobBottomSettings?.addEventListener("click", toggleMobileSheet);
+
+  // Offline / Online status banner
+  const offlineBanner = document.getElementById("offlineBanner");
+  const syncOnline = () => {
+    if (!offlineBanner) return;
+    offlineBanner.hidden = navigator.onLine !== false;
+  };
+  window.addEventListener("online", syncOnline);
+  window.addEventListener("offline", syncOnline);
+  syncOnline();
 
   document.addEventListener("click", (e) => {
     if (!e.target.closest(".unav-menu-wrap")) {

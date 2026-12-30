@@ -1,0 +1,66 @@
+/* Shared mobile bottom bar for standalone StudentView pages (CSP-safe) */
+.student-bottom-nav {
+  display: none;
+}
+@media (max-width: 680px) {
+  .student-bottom-nav {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 90;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    align-items: stretch;
+    background: #FFFFFF;
+    border-top: 1px solid rgba(15, 23, 42, 0.14);
+    padding: 4px 6px calc(4px + env(safe-area-inset-bottom, 0px));
+    box-shadow: 0 -8px 24px -12px rgba(7, 26, 51, 0.2);
+  }
+  [data-theme="dark"] .student-bottom-nav,
+  body.scanner-dark .student-bottom-nav {
+    background: #0D1E36;
+    border-top-color: rgba(255, 255, 255, 0.12);
+  }
+  .student-bottom-nav .mbn-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    min-height: 48px;
+    padding: 6px 4px;
+    border-radius: 10px;
+    color: #5B6B7F;
+    text-decoration: none;
+    font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    font-size: 11px;
+    font-weight: 600;
+    -webkit-tap-highlight-color: transparent;
+  }
+  [data-theme="dark"] .student-bottom-nav .mbn-item,
+  body.scanner-dark .student-bottom-nav .mbn-item {
+    color: #94A3B8;
+  }
+  .student-bottom-nav .mbn-item svg {
+    width: 20px;
+    height: 20px;
+    flex-shrink: 0;
+  }
+  .student-bottom-nav .mbn-item.active {
+    color: #0B2545;
+    background: #F1F5F9;
+  }
+  [data-theme="dark"] .student-bottom-nav .mbn-item.active,
+  body.scanner-dark .student-bottom-nav .mbn-item.active {
+    color: #DFA839;
+    background: rgba(223, 168, 57, 0.14);
+  }
+  body.has-student-bottom-nav {
+    padding-bottom: calc(74px + env(safe-area-inset-bottom, 0px));
+  }
+}
+@media print {
+  .student-bottom-nav { display: none !important; }
+}
