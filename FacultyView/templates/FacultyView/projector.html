@@ -331,10 +331,18 @@
         color: rgba(255, 255, 255, 0.65);
         word-break: break-all;
       }
+      .proj-ring-progress {
+        transition: stroke-dashoffset 450ms cubic-bezier(0.23, 1, 0.32, 1);
+      }
+      .proj-grid-privacy {
+        margin-top: 10px;
+        font-size: 11.5px;
+        color: rgba(255, 255, 255, 0.58);
+      }
       .proj-foot {
         padding: 12px 40px 18px;
         display: flex;
-        justify-content: space-between;
+        justify-content: center;
         align-items: center;
         font-size: 12px;
         color: rgba(255, 255, 255, 0.5);
@@ -401,7 +409,7 @@
         <span class="qr-corner tr" aria-hidden="true"></span>
         <span class="qr-corner bl" aria-hidden="true"></span>
         <span class="qr-corner br" aria-hidden="true"></span>
-        <img id="projQr" src="{% url 'api_session_qr' session.id %}?t={{ state.qr_token }}" alt="Attendance QR Code" />
+        <img id="projQr" src="{% url 'api_session_qr' session.id %}?v={{ qr_version }}" alt="Attendance QR Code" />
         <div class="qr-bar"><div class="qr-bar-fill" id="projBar"></div></div>
         <div class="qr-timer-text" id="projTimer">Refreshes in {{ state.seconds_remaining }}s</div>
       </div>
@@ -410,13 +418,13 @@
         <h1>{{ state.course_code }} — {{ state.course_name }}</h1>
         <div class="course-meta">{{ state.faculty_name }} &bull; Room {{ state.room }}</div>
 
-        {% if state.require_pin %}
-          <div class="pin-banner">
+        {% if state.require_pin and state.is_active %}
+          <div class="pin-banner" id="projPinBanner">
             <div>
               <span class="pin-banner-label">Classroom PIN</span>
               <span class="pin-banner-sub">Enter on mobile</span>
             </div>
-            <div class="pin-tiles" id="projPin" aria-label="Classroom PIN {{ state.pin_code }}"></div>
+            <div class="pin-tiles" id="projPin" aria-label="Classroom PIN"></div>
           </div>
         {% endif %}
 
@@ -426,6 +434,7 @@
               <circle cx="48" cy="48" r="40" stroke="rgba(255,255,255,0.14)" stroke-width="8" fill="none" />
               <circle
                 id="projRing"
+                class="proj-ring-progress"
                 cx="48" cy="48" r="40"
                 stroke="#DFA839"
                 stroke-width="8"
@@ -433,10 +442,9 @@
                 fill="none"
                 stroke-dasharray="251.33"
                 stroke-dashoffset="251.33"
-                style="transition: stroke-dashoffset 450ms cubic-bezier(0.23, 1, 0.32, 1);"
               />
             </svg>
-            <div class="ring-center" id="projPct">{{ state.percentage }}%</div>
+            <div class="ring-center" id="projPct">{% if state.has_roster %}{{ state.percentage }}%{% else %}&mdash;{% endif %}</div>
           </div>
           <div class="stat-big">
             <div class="num" id="projPresent">{{ state.present_count }}/{{ state.total_eligible }}</div>
@@ -450,19 +458,18 @@
             <span class="proj-grid-sub" id="projGridCount">{{ state.present_count }} of {{ state.total_eligible }} seats</span>
           </div>
           <div class="proj-room-grid" id="projRoomGrid" role="img" aria-label="{{ state.present_count }} of {{ state.total_eligible }} seats filled (anonymous)"></div>
-          <div style="margin-top:10px; font-size:11.5px; color:rgba(255,255,255,0.58);">Anonymous live headcount — no names, USNs, or seat positions are displayed.</div>
+          <div class="proj-grid-privacy">Anonymous live headcount — no names, USNs, or seat positions are displayed.</div>
         </div>
 
-        <div class="proj-url" id="projUrl">{{ state.checkin_url }}</div>
+        <div class="proj-url" id="projUrl">{{ short_address }}</div>
       </div>
     </main>
 
     <footer class="proj-foot">
       <span>Verified classroom QR pass &bull; {{ institution_location }}</span>
-      <span><span class="kbd">F</span> Fullscreen &nbsp;&bull;&nbsp; <span class="kbd">S</span> Sound &nbsp;&bull;&nbsp; <span class="kbd">Esc</span> Exit</span>
     </footer>
 
     {{ state_data|json_script:"projectorStateJson" }}
-    <script src="{% static 'FacultyView/js/projector.js' %}?v=1.1" defer></script>
+    <script src="{% static 'FacultyView/js/projector.js' %}?v=1.2" defer></script>
   </body>
 </html>

@@ -1361,3 +1361,22 @@ class HardenedAttendancePlatformTests(TestCase):
         self.assertEqual(r_empty.status_code, 200)
         self.assertContains(r_empty, 'id="kpiPct">&mdash;</div>')
         self.assertFalse(r_empty.context["state"]["has_roster"])
+
+    def test_phase3_projector_no_checkin_url_or_hints_and_fast(self):
+        import time
+        from django.test import override_settings
+
+        self.client.force_login(self.faculty)
+        with override_settings(ALLOWED_HOSTS=["10.10.10.20", "testserver"]):
+            t0 = time.perf_counter()
+            r = self.client.get(reverse("projector_view", args=[self.session.id]), HTTP_HOST="10.10.10.20:8080")
+            elapsed = time.perf_counter() - t0
+        self.assertEqual(r.status_code, 200)
+        self.assertLess(elapsed, 2.0)
+        body = r.content.decode("utf-8")
+        # Must not contain /checkin/, raw token, raw LAN IP, or keyboard hints
+        self.assertNotIn("/checkin/", body)
+        self.assertNotIn(self.session.qr_token, body)
+        self.assertNotIn("10.10.10.20", body)
+        self.assertNotIn("Fullscreen &nbsp;", body)
+        self.assertContains(r, "/scan/")

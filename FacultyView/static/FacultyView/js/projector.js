@@ -3,7 +3,8 @@
   if (!rawEl) return;
   let state = JSON.parse(rawEl.textContent);
   let prevPresent = state.present_count;
-  let lastToken = state.qr_token;
+  let lastToken = state.qr_version || state.qr_token || "";
+  const shortAddress = state.short_address || "Open /scan/ in browser";
   let countdown = state.seconds_remaining;
   let chimeEnabled = false;
   const RING_CIRC = 251.33;
@@ -76,14 +77,18 @@
 
   function render() {
     document.getElementById("projPresent").textContent = `${state.present_count}/${state.total_eligible}`;
-    document.getElementById("projPct").textContent = `${state.percentage}%`;
-    document.getElementById("projUrl").textContent = state.checkin_url;
+    const hasRoster = Number(state.total_eligible) > 0;
+    document.getElementById("projPct").textContent = hasRoster ? `${state.percentage}%` : "—";
+    const urlEl = document.getElementById("projUrl");
+    if (urlEl) urlEl.textContent = shortAddress;
     const ring = document.getElementById("projRing");
     if (ring) {
-      const ratio = Math.max(0, Math.min(1, (state.percentage || 0) / 100));
+      const ratio = hasRoster ? Math.max(0, Math.min(1, (state.percentage || 0) / 100)) : 0;
       ring.style.strokeDashoffset = RING_CIRC * (1 - ratio);
     }
-    renderPin(state.pin_code);
+    const pinBanner = document.getElementById("projPinBanner");
+    if (pinBanner) pinBanner.hidden = !state.is_active;
+    if (state.is_active && state.pin_code) renderPin(state.pin_code);
 
     const bar = document.getElementById("projBar");
     const timer = document.getElementById("projTimer");
@@ -104,13 +109,14 @@
 
     renderRoomGrid(state.present_count, state.total_eligible);
 
-    if (state.qr_token !== lastToken) {
-      lastToken = state.qr_token;
+    const nextVer = state.qr_token || state.qr_version || "";
+    if (nextVer && nextVer !== lastToken) {
+      lastToken = nextVer;
       const img = document.getElementById("projQr");
-      const nextSrc = `/api/sessions/${state.session_id}/qr/?t=${encodeURIComponent(state.qr_token)}`;
+      const nextSrc = `/api/sessions/${state.session_id}/qr/?v=${encodeURIComponent(nextVer)}`;
       const preload = new Image();
       preload.onload = () => {
-        if (lastToken === state.qr_token) img.src = nextSrc;
+        if (lastToken === nextVer) img.src = nextSrc;
       };
       preload.src = nextSrc;
     }

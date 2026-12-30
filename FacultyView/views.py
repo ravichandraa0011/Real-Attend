@@ -418,17 +418,57 @@ def faculty_dashboard(request):
 
 @staff_required
 def projector_view(request, session_id):
+    import hashlib
+    import ipaddress
+    from urllib.parse import urlparse
+
     session = _get_active_or_latest_session(session_id)
     if not user_owns_session(request.user, session):
         return custom_403(request, None)
     state = serialize_session_state(request, session)
+
+    # Short audience-safe address: never expose /checkin/<token>/, raw tokens, or LAN IPs on the projector screen.
+    public_base = (getattr(settings, "PUBLIC_BASE_URL", "") or "").strip()
+    if public_base:
+        parsed = urlparse(public_base)
+        host_label = parsed.netloc or parsed.path.strip("/")
+    else:
+        raw_host = request.get_host().split(":")[0]
+        try:
+            ipaddress.ip_address(raw_host)
+            host_label = ""
+        except ValueError:
+            host_label = "" if raw_host in ("localhost", "testserver") else raw_host
+    short_address = f"{host_label}/scan/" if host_label else "Open /scan/ in browser"
+    qr_version = hashlib.sha256(state["qr_token"].encode("utf-8")).hexdigest()[:12]
+
+    projector_state = {
+        "session_id": state["session_id"],
+        "course_code": state["course_code"],
+        "course_name": state["course_name"],
+        "faculty_name": state["faculty_name"],
+        "room": state["room"],
+        "is_active": state["is_active"],
+        "rotate_interval_sec": state["rotate_interval_sec"],
+        "seconds_remaining": state["seconds_remaining"],
+        "require_pin": state["require_pin"],
+        "pin_code": state["pin_code"] if state["is_active"] else "",
+        "present_count": state["present_count"],
+        "total_eligible": state["total_eligible"],
+        "has_roster": state["has_roster"],
+        "percentage": state["percentage"],
+        "short_address": short_address,
+        "qr_version": qr_version,
+    }
     response = render(
         request,
         "FacultyView/projector.html",
         {
             "session": session,
-            "state": state,
-            "state_data": state,
+            "state": projector_state,
+            "state_data": projector_state,
+            "short_address": short_address,
+            "qr_version": qr_version,
         },
     )
     response["Cache-Control"] = "no-store"
