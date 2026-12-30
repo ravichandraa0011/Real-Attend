@@ -32,7 +32,7 @@
         <div class="panel-header">
           <div>
             <h1 class="auth-heading">Student Registration</h1>
-            <p class="student-meta" style="margin-top:4px;">Create your account &amp; optionally capture your free reference verification photo.</p>
+            <p class="student-meta mt-1">Create your account &amp; optionally capture your free reference verification photo.</p>
           </div>
         </div>
         <div class="panel-body">
@@ -44,7 +44,7 @@
             <div class="form-grid">
               <div class="field">
                 <label for="id_usn">USN (University Seat Number)</label>
-                <input type="text" id="id_usn" name="usn" value="{{ form.usn }}" placeholder="e.g., SG23CSE181" style="text-transform:uppercase;" required />
+                <input type="text" id="id_usn" name="usn" class="uppercase" value="{{ form.usn }}" placeholder="e.g., SG23CSE181" required />
               </div>
               <div class="field">
                 <label for="id_email">Institutional Email</label>
@@ -127,7 +127,7 @@
               <div class="selfie-status" data-selfie-status role="status" aria-live="polite"></div>
             </div>
 
-            <label class="checkbox-row" style="margin-top:12px;">
+            <label class="checkbox-row mt-3">
               <input type="checkbox" name="privacy_consent" required />
               <span>I agree to the optional photo and attendance data handling described in the <a href="{% url 'privacy_notice' %}" target="_blank" rel="noopener">Privacy Notice</a>.</span>
             </label>
