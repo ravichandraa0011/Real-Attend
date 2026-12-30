@@ -17,12 +17,17 @@
     <div class="page-header">
       <div class="page-title-group">
         <h1>{{ state.course_code }} — {{ state.course_name }}</h1>
-        <div class="page-subtitle">
+        <div class="page-subtitle header-meta-row">
           <span>{{ state.faculty_name }}</span>
           <span>&bull;</span>
           <span>Room {{ state.room }}</span>
           <span>&bull;</span>
           <span class="tabular">Started {{ state.started_at }}</span>
+          {% if state.is_active %}
+            <span class="session-time-left mono" id="sessionTimeLeft" title="Time remaining before session auto-closes">{{ state.seconds_until_expiry }}s left</span>
+          {% else %}
+            <span class="session-time-left" id="sessionTimeLeft">Session closed</span>
+          {% endif %}
           {% if state.notes %}
             <span>&bull;</span>
             <span>{{ state.notes }}</span>
@@ -49,9 +54,9 @@
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 5v14M5 12h14"/></svg>
             New Session
           </button>
-          <a href="{% url 'projector_view' session.id %}" class="btn btn-primary">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
-            Projector Mode
+          <a href="{% url 'projector_view' session.id %}" class="btn btn-primary" id="primaryShowQrBtn">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM20 14v.01M17 20h4M20 17v3"/></svg>
+            Show QR
           </a>
         <a href="{% url 'api_export_csv' session.id %}" class="btn btn-quiet">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
@@ -97,12 +102,12 @@
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 3v18h18"/><path d="M7 14l4-4 4 3 5-6"/></svg>
           </span>
         </div>
-        <div class="kpi-value tabular" id="kpiPct">{{ state.percentage }}%</div>
+        <div class="kpi-value tabular" id="kpiPct">{% if state.total_eligible == 0 %}&mdash;{% else %}{{ state.percentage }}%{% endif %}</div>
         <div class="progress-track">
           <div
-            class="progress-fill {% if state.percentage < 60 %}danger{% elif state.percentage < 75 %}warning{% endif %}"
+            class="progress-fill {% if state.total_eligible == 0 %}{% elif state.percentage < 60 %}danger{% elif state.percentage < 75 %}warning{% endif %}"
             id="kpiProgress"
-            data-width="{{ state.percentage }}"
+            data-width="{% if state.total_eligible == 0 %}0{% else %}{{ state.percentage }}{% endif %}"
           ></div>
         </div>
       </div>
@@ -135,7 +140,7 @@
         </div>
 
         <div class="panel-body qr-stage">
-          <div class="qr-viewfinder" id="dashQrViewfinder">
+          <div class="qr-viewfinder qr-plate{% if not state.is_active %} is-closed{% endif %}" id="dashQrViewfinder">
             <span class="qr-viewfinder-corner tl" aria-hidden="true"></span>
             <span class="qr-viewfinder-corner tr" aria-hidden="true"></span>
             <span class="qr-viewfinder-corner bl" aria-hidden="true"></span>
@@ -147,6 +152,7 @@
               width="172"
               height="172"
             />
+            <div class="qr-closed-overlay" id="qrClosedOverlay"{% if state.is_active %} hidden{% endif %}>Session closed</div>
           </div>
 
           <div class="qr-timer-row">
@@ -175,25 +181,33 @@
           </div>
 
           {% if state.require_pin %}
-            <div class="pin-box" style="flex-direction:column; align-items:stretch; gap:10px; padding:12px 14px;">
-              <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+            <div class="pin-box flex-col gap-2 p-3" id="pinBox"{% if not state.is_active %} hidden{% endif %}>
+              <div class="d-flex items-center justify-between gap-2">
                 <div class="pin-label">
                   Classroom PIN
                   <span class="pin-sub">Enter on mobile check-in</span>
                 </div>
                 <button type="button" class="btn btn-outline btn-sm" id="regenPinBtn" title="Generate new PIN" {% if not state.is_active %}disabled{% endif %}>&#8635; New</button>
               </div>
-              <div class="pin-keycaps" id="pinDigits" data-pin="{{ state.pin_code }}" style="justify-content:center; gap:8px;">{{ state.pin_code }}</div>
+              <div class="pin-keycaps justify-center gap-2" id="pinDigits" data-pin="{% if state.is_active %}{{ state.pin_code }}{% endif %}">{% if state.is_active %}{{ state.pin_code }}{% endif %}</div>
             </div>
           {% endif %}
 
-          <div class="room-grid-wrap w-full" id="dashRoomGridWrap" style="margin-top:12px; padding-top:12px; border-top:1px solid var(--su-border);" aria-live="polite">
+          <div class="room-grid-wrap w-full mt-3" id="dashRoomGridWrap" aria-live="polite">
             <div class="room-grid-head">
-              <strong style="font-size:12px; color:var(--su-ink);">The Room Fills Up</strong>
-              <span class="mono" id="dashRoomCount" style="font-size:11.5px; font-weight:700; color:var(--su-navy);">{{ state.present_count }}/{{ state.total_eligible }}</span>
+              <strong class="text-sm text-ink">The Room Fills Up</strong>
+              <span class="mono text-xs fw-700" id="dashRoomCount">{{ state.present_count }}/{{ state.total_eligible }}</span>
             </div>
             <div class="room-grid" id="dashRoomGrid" role="img" aria-label="{{ state.present_count }} of {{ state.total_eligible }} seats filled (anonymous)"></div>
-            <div style="font-size:11px; color:var(--su-muted); margin-top:6px;">Anonymous live headcount — no seat or student mapping stored.</div>
+            <div class="text-xs text-muted mt-1">Anonymous live headcount — no seat or student mapping stored.</div>
+          </div>
+
+          <div class="arrival-card w-full" id="arrivalCard" aria-live="polite">
+            <div class="arrival-head">
+              <strong class="text-ink">Arrival Curve</strong>
+              <span class="mono text-muted" id="arrivalMeta">Per-minute check-ins</span>
+            </div>
+            <svg class="arrival-svg" id="arrivalSvg" viewBox="0 0 240 54" preserveAspectRatio="none" role="img" aria-label="Per-minute student arrival curve"></svg>
           </div>
 
           <div class="url-copy-box">
@@ -219,7 +233,16 @@
       </aside>
 
       <!-- Live Attendance Roster -->
-      <section class="panel">
+      <section class="flex-col gap-3 d-flex">
+        <div class="flags-review-card" id="flagsReviewCard" hidden aria-live="polite">
+          <div class="flags-review-head">
+            <span>Needs Review — Flagged Check-Ins</span>
+            <span class="mono" id="flagsReviewCount">0</span>
+          </div>
+          <div class="flags-review-list" id="flagsReviewList"></div>
+        </div>
+
+        <div class="panel">
         <div class="panel-header">
           <div>
             <h2 class="panel-title">Live Class Roster</h2>
@@ -271,6 +294,7 @@
             </thead>
             <tbody id="rosterBody"></tbody>
           </table>
+        </div>
         </div>
       </section>
     </div>
@@ -551,6 +575,29 @@
     </div>
   </div>
 
+  <!-- Confirm Flagged Check-In Modal (Required Reason -> AuditLog) -->
+  <div class="modal-backdrop" id="confirmFlagModal" role="dialog" aria-modal="true" aria-labelledby="confirmFlagTitle">
+    <div class="modal-card modal-card-sm">
+      <div class="modal-header">
+        <h2 id="confirmFlagTitle">Confirm Flagged Check-In</h2>
+        <button type="button" class="btn btn-outline btn-icon" id="closeConfirmFlagModal" aria-label="Close modal">&times;</button>
+      </div>
+      <form id="confirmFlagForm">
+        <div class="modal-body">
+          <p id="confirmFlagDesc" class="mt-0 mb-3 text-base text-muted">Confirming counts this student as Present and records your reason permanently in the Audit Log.</p>
+          <div class="field">
+            <label for="confirmFlagReason">Reason for confirming (required)</label>
+            <input type="text" id="confirmFlagReason" placeholder="e.g., Physically verified student in row 3" required />
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" id="cancelConfirmFlagModal">Cancel</button>
+          <button type="submit" class="btn btn-success-soft">Confirm Present</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Reject Flagged Check-In Modal (Accessible replacement for window.prompt) -->
   <div class="modal-backdrop" id="rejectFlagModal" role="dialog" aria-modal="true" aria-labelledby="rejectFlagTitle">
     <div class="modal-card" style="max-width:440px;">
@@ -603,5 +650,5 @@
 
 {% block extra_js %}
 {{ state_data|json_script:"initialStateJson" }}
-<script src="{% static 'FacultyView/js/dashboard.js' %}?v=1.2" defer></script>
+<script src="{% static 'FacultyView/js/dashboard.js' %}?v=1.3" defer></script>
 {% endblock %}

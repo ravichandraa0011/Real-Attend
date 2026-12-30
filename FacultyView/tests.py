@@ -1310,3 +1310,54 @@ class HardenedAttendancePlatformTests(TestCase):
             self.assertContains(resp, "Check in")
             self.assertContains(resp, "My attendance")
             self.assertContains(resp, "Requests")
+
+    def test_phase2_live_session_closed_zero_roster_and_arrival_curve(self):
+        self.client.force_login(self.faculty)
+
+        # Arrival curve counts per minute from existing records
+        AttendanceRecord.objects.create(session=self.session, student=self.s1, status=AttendanceRecord.STATUS_PRESENT)
+        r_state = self.client.get(reverse("api_session_state", args=[self.session.id]))
+        self.assertEqual(r_state.status_code, 200)
+        data = r_state.json()
+        self.assertTrue(len(data["arrival_curve"]) >= 1)
+        self.assertEqual(sum(p["count"] for p in data["arrival_curve"]), 1)
+
+        # Dashboard has Show QR, time-left badge, arrival SVG, and flags review card
+        r_dash = self.client.get(reverse("faculty_view"))
+        self.assertEqual(r_dash.status_code, 200)
+        self.assertContains(r_dash, "Show QR")
+        self.assertContains(r_dash, "sessionTimeLeft")
+        self.assertContains(r_dash, "arrivalSvg")
+        self.assertContains(r_dash, "flagsReviewCard")
+        self.assertContains(r_dash, "confirmFlagModal")
+        self.assertContains(r_dash, "rejectFlagModal")
+
+        # Closed session dims QR and hides PIN
+        self.session.end_session()
+        r_closed_state = self.client.get(reverse("api_session_state", args=[self.session.id]))
+        self.assertEqual(r_closed_state.json()["pin_code"], "")
+        r_closed = self.client.get(reverse("faculty_view") + f"?session={self.session.id}")
+        self.assertContains(r_closed, "is-closed")
+        self.assertContains(r_closed, "Session closed")
+        self.assertNotContains(r_closed, f'data-pin="{self.session.pin_code}"')
+
+        # 0-enrolled course shows em-dash instead of percentage
+        from FacultyView.models import Branch, Course, Section, Year
+
+        empty_branch = Branch.objects.create(code="MECH", name="Mechanical")
+        empty_year = Year.objects.create(year=1)
+        empty_section = Section.objects.create(section="Z")
+        empty_course = Course.objects.create(
+            code="22ME11",
+            name="Empty Cohort",
+            faculty=self.faculty,
+            faculty_name="Prof. Empty",
+            branch=empty_branch,
+            year=empty_year,
+            section=empty_section,
+        )
+        empty_session = AttendanceSession.objects.create(course=empty_course, room="LH-999")
+        r_empty = self.client.get(reverse("faculty_view") + f"?session={empty_session.id}")
+        self.assertEqual(r_empty.status_code, 200)
+        self.assertContains(r_empty, 'id="kpiPct">&mdash;</div>')
+        self.assertFalse(r_empty.context["state"]["has_roster"])

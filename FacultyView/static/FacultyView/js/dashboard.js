@@ -7,6 +7,96 @@
   let lastQrToken = state ? state.qr_token : null;
   let lastStateEtag = null;
   let localCountdown = state ? state.seconds_remaining : 0;
+  let localExpirySec = state ? Number(state.seconds_until_expiry || 0) : 0;
+
+  function formatMmSs(totalSec) {
+    const s = Math.max(0, Math.floor(Number(totalSec) || 0));
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const rem = s % 60;
+    const pad = (n) => String(n).padStart(2, "0");
+    return h > 0 ? `${h}:${pad(m)}:${pad(rem)} left` : `${pad(m)}:${pad(rem)} left`;
+  }
+
+  function renderExpiryCountdown() {
+    const el = document.getElementById("sessionTimeLeft");
+    if (!el || !state) return;
+    el.textContent = state.is_active ? formatMmSs(localExpirySec) : "Session closed";
+  }
+
+  function renderArrivalCurve(curve) {
+    const svg = document.getElementById("arrivalSvg");
+    const meta = document.getElementById("arrivalMeta");
+    if (!svg) return;
+    const pts = Array.isArray(curve) ? curve : [];
+    const total = pts.reduce((acc, p) => acc + (Number(p.count) || 0), 0);
+    if (meta) {
+      meta.textContent = pts.length ? `${total} across ${pts.length} min` : "Waiting for arrivals";
+    }
+    svg.innerHTML = "";
+    const ns = "http://www.w3.org/2000/svg";
+    if (!pts.length) {
+      const line = document.createElementNS(ns, "line");
+      line.setAttribute("x1", "0");
+      line.setAttribute("y1", "46");
+      line.setAttribute("x2", "240");
+      line.setAttribute("y2", "46");
+      line.setAttribute("stroke", "currentColor");
+      line.setAttribute("stroke-opacity", "0.22");
+      line.setAttribute("stroke-dasharray", "4 4");
+      svg.appendChild(line);
+      return;
+    }
+    const maxC = Math.max(1, ...pts.map((p) => Number(p.count) || 0));
+    const coords = pts.map((p, i) => {
+      const x = pts.length === 1 ? 120 : (i / (pts.length - 1)) * 232 + 4;
+      const y = 48 - ((Number(p.count) || 0) / maxC) * 40;
+      return [x, y];
+    });
+    const lineD = coords.map((c, i) => `${i === 0 ? "M" : "L"}${c[0].toFixed(1)},${c[1].toFixed(1)}`).join(" ");
+    const areaD = `${lineD} L${coords[coords.length - 1][0].toFixed(1)},52 L${coords[0][0].toFixed(1)},52 Z`;
+    const area = document.createElementNS(ns, "path");
+    area.setAttribute("d", areaD);
+    area.setAttribute("class", "arrival-area");
+    const path = document.createElementNS(ns, "path");
+    path.setAttribute("d", lineD);
+    path.setAttribute("class", "arrival-line");
+    svg.appendChild(area);
+    svg.appendChild(path);
+  }
+
+  function renderFlagsCard() {
+    const card = document.getElementById("flagsReviewCard");
+    const list = document.getElementById("flagsReviewList");
+    const cnt = document.getElementById("flagsReviewCount");
+    if (!card || !list || !state) return;
+    const flagged = (state.roster || []).filter((r) => r.status === "pending" || r.is_flagged);
+    if (cnt) cnt.textContent = String(flagged.length);
+    if (!flagged.length) {
+      card.hidden = true;
+      list.innerHTML = "";
+      return;
+    }
+    card.hidden = false;
+    list.innerHTML = flagged.map((r) => `
+      <div class="flags-review-row">
+        <div class="flags-review-meta">
+          <strong><span class="mono">${escapeHtml(r.roll)}</span> — ${escapeHtml(r.name)}</strong>
+          <span class="text-xs text-muted">${escapeHtml(r.flag_reason || "Flagged for manual review")}${r.marked_at ? " • " + escapeHtml(r.marked_at) : ""}</span>
+        </div>
+        <div class="flags-review-actions">
+          <button type="button" class="btn btn-success-soft btn-sm" data-card-confirm="${escapeHtml(r.roll)}">Confirm</button>
+          <button type="button" class="btn btn-danger-outline btn-sm" data-card-reject="${escapeHtml(r.roll)}">Reject</button>
+        </div>
+      </div>
+    `).join("");
+    list.querySelectorAll("[data-card-confirm]").forEach((btn) => {
+      btn.addEventListener("click", () => openConfirmFlagModal(btn.dataset.cardConfirm));
+    });
+    list.querySelectorAll("[data-card-reject]").forEach((btn) => {
+      btn.addEventListener("click", () => openRejectFlagModal(btn.dataset.cardReject));
+    });
+  }
 
   const CIRCUMFERENCE = 56.55;
   const prevRowMap = new Map();
@@ -195,7 +285,7 @@
       btn.addEventListener("click", () => setStudentStatus(btn.dataset.lateRoll, "late", "Arrived late to class"));
     });
     tbody.querySelectorAll("[data-confirm-roll]").forEach((btn) => {
-      btn.addEventListener("click", () => setStudentStatus(btn.dataset.confirmRoll, "confirm", "Verified student in classroom"));
+      btn.addEventListener("click", () => openConfirmFlagModal(btn.dataset.confirmRoll));
     });
     tbody.querySelectorAll("[data-reject-roll]").forEach((btn) => {
       btn.addEventListener("click", () => openRejectFlagModal(btn.dataset.rejectRoll));
@@ -230,19 +320,33 @@
 
     state = nextState;
     localCountdown = state.seconds_remaining;
+    localExpirySec = Number(state.seconds_until_expiry || 0);
     if (wasActive && !state.is_active) {
       window.SU.toast("Session has closed or expired.");
     }
 
+    const hasRoster = Number(state.total_eligible) > 0;
     const pctDecimals = Number.isInteger(Number(state.percentage)) ? 0 : 1;
     window.SU.tweenNumber(document.getElementById("kpiPresent"), Number(state.present_count));
-    document.getElementById("kpiPresentMeta").textContent = `of ${state.total_eligible} enrolled students`;
+    document.getElementById("kpiPresentMeta").textContent = hasRoster
+      ? `of ${state.total_eligible} enrolled students`
+      : "No roster enrolled";
     window.SU.tweenNumber(document.getElementById("kpiAbsent"), Number(state.absent_count));
-    window.SU.tweenNumber(document.getElementById("kpiPct"), Number(state.percentage), { decimals: pctDecimals, suffix: "%" });
-
+    const pctEl = document.getElementById("kpiPct");
     const progress = document.getElementById("kpiProgress");
-    progress.style.width = `${state.percentage}%`;
-    progress.className = "progress-fill" + (state.percentage < 60 ? " danger" : state.percentage < 75 ? " warning" : "");
+    if (!hasRoster) {
+      if (pctEl) pctEl.textContent = "—";
+      if (progress) {
+        progress.style.width = "0%";
+        progress.className = "progress-fill";
+      }
+    } else {
+      window.SU.tweenNumber(pctEl, Number(state.percentage), { decimals: pctDecimals, suffix: "%" });
+      if (progress) {
+        progress.style.width = `${state.percentage}%`;
+        progress.className = "progress-fill" + (state.percentage < 60 ? " danger" : state.percentage < 75 ? " warning" : "");
+      }
+    }
 
     const flaggedEl = document.getElementById("kpiFlagged");
     window.SU.tweenNumber(flaggedEl, Number(state.flagged_count));
@@ -260,8 +364,12 @@
       lifeBtn.textContent = state.is_active ? "End Session" : "Reopen";
       lifeBtn.className = "btn btn-sm " + (state.is_active ? "btn-danger-outline" : "btn-success-soft");
     }
-    const ringShell = document.getElementById("dashQrRingShell");
+    const ringShell = document.getElementById("dashQrViewfinder");
     if (ringShell) ringShell.classList.toggle("is-closed", !state.is_active);
+    const closedOverlay = document.getElementById("qrClosedOverlay");
+    if (closedOverlay) closedOverlay.hidden = Boolean(state.is_active);
+    const pinBox = document.getElementById("pinBox");
+    if (pinBox) pinBox.hidden = !state.is_active;
 
     const rotBtn = document.getElementById("rotateQrBtn");
     if (rotBtn) rotBtn.disabled = !state.is_active;
@@ -295,7 +403,10 @@
     }
 
     renderTimer();
+    renderExpiryCountdown();
     renderRoomGrid(state.present_count, state.total_eligible);
+    renderArrivalCurve(state.arrival_curve);
+    renderFlagsCard();
     renderRoster();
   }
 
@@ -606,6 +717,41 @@
     await setStudentStatus(roll, "reject_flag", reason);
   });
 
+  // Confirm Flagged Check-In Modal (requires reason -> AuditLog)
+  const confirmModal = document.getElementById("confirmFlagModal");
+  const confirmForm = document.getElementById("confirmFlagForm");
+  const confirmInput = document.getElementById("confirmFlagReason");
+  const confirmDesc = document.getElementById("confirmFlagDesc");
+  let pendingConfirmRoll = null;
+  function openConfirmFlagModal(roll) {
+    pendingConfirmRoll = roll;
+    if (confirmDesc) {
+      confirmDesc.textContent = `Confirming ${roll} counts them as Present and saves your reason permanently in the Audit Log.`;
+    }
+    if (confirmInput) confirmInput.value = "";
+    confirmModal?.classList.add("open");
+    setTimeout(() => confirmInput?.focus(), 60);
+  }
+  const closeConfirmFlagModal = () => {
+    pendingConfirmRoll = null;
+    confirmModal?.classList.remove("open");
+  };
+  document.getElementById("closeConfirmFlagModal")?.addEventListener("click", closeConfirmFlagModal);
+  document.getElementById("cancelConfirmFlagModal")?.addEventListener("click", closeConfirmFlagModal);
+  confirmModal?.addEventListener("click", (e) => { if (e.target === confirmModal) closeConfirmFlagModal(); });
+  confirmForm?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const reason = (confirmInput?.value || "").trim();
+    if (!reason || !pendingConfirmRoll) {
+      window.SU.toast("Please enter a reason to confirm this flagged check-in.", "error");
+      confirmInput?.focus();
+      return;
+    }
+    const roll = pendingConfirmRoll;
+    closeConfirmFlagModal();
+    await setStudentStatus(roll, "confirm", reason);
+  });
+
   // Photo Verification Compare Modal
   const photoModal = document.getElementById("photoCompareModal");
   function openPhotoCompare(roll) {
@@ -790,6 +936,10 @@
       if (state.is_active && state.rotate_interval_sec > 0 && localCountdown > 0) {
         localCountdown -= 1;
         renderTimer();
+      }
+      if (state.is_active && localExpirySec > 0) {
+        localExpirySec -= 1;
+        renderExpiryCountdown();
       }
     }, 1000);
     setInterval(pollState, 2500);

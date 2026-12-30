@@ -492,6 +492,17 @@ def serialize_session_state(request, session: AttendanceSession) -> dict:
 
     checkin_url = build_checkin_url(request, session)
 
+    # Arrival curve: per-minute confirmed/pending check-in counts from existing marked_at (no new DB fields)
+    minute_buckets: dict[str, int] = {}
+    for r in records_qs:
+        if r.marked_at:
+            mk = r.marked_at.strftime("%H:%M")
+            minute_buckets[mk] = minute_buckets.get(mk, 0) + 1
+    arrival_curve = [
+        {"minute": m, "count": minute_buckets[m]}
+        for m in sorted(minute_buckets.keys())
+    ]
+
     return {
         "session_id": str(session.id),
         "course_code": session.course.code,
@@ -507,7 +518,7 @@ def serialize_session_state(request, session: AttendanceSession) -> dict:
         "checkin_url": checkin_url,
         "rotate_interval_sec": session.rotate_interval_sec,
         "seconds_remaining": session.seconds_until_rotation(),
-        "pin_code": session.pin_code if session.require_pin else "",
+        "pin_code": session.pin_code if (session.require_pin and session.is_active) else "",
         "require_pin": session.require_pin,
         "block_duplicate_device": session.block_duplicate_device,
         "enable_geofence": session.enable_geofence,
@@ -518,8 +529,10 @@ def serialize_session_state(request, session: AttendanceSession) -> dict:
         "pending_count": pending_count,
         "absent_count": max(0, total_eligible - present_count),
         "total_eligible": total_eligible,
+        "has_roster": total_eligible > 0,
         "flagged_count": flagged_count,
         "percentage": pct,
+        "arrival_curve": arrival_curve,
         "roster": roster,
         "recent": recent,
     }
